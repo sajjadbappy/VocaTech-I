@@ -9,7 +9,64 @@
 # Keep personal learner exports and local configuration out of Git.
 VocaTech*_Backup_*.json
 VocaTech*_Recovery_*.json
+VocaTech*_Original*.json
+VocaTech*_Cloud_before_migration*.json
+VocaTech*_Migration_report*.json
 VocaTech*_Mastered_Archive*.docx
 *.bundle
+
+# Local credentials and provider state. Only sanitized examples belong in Git.
 .env
 .env.*
+/supabase/.env*
+.dev.vars*
+!.env.example
+!.env.template
+!.dev.vars.example
+!.dev.vars.template
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.agekey
+*.tfstate*
+*.secrets.json
+service-account*.json
+credentials.json
+/secrets/
+/supabase/.temp/
+/supabase/.branches/
+/.wrangler/
+
+# Local database copies and exports. Keep supabase/migrations/*.sql visible.
+/backups/
+*.dump
+*.dump.gz
+*.sql.gz
+/dump.sql
+/backup.sql
+/supabase/dump.sql
+/supabase/backup.sql
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# dist/ is the existing versioned standalone app. Pages output is disposable.
+node_modules/
+/pages-dist/
+coverage/
+playwright-report/
+test-results/
+*.log
+
+# Temporary editor locks, swap files and OS metadata.
+.~lock.*#
+~$*
+*.swp
+*.swo
+*.tmp
+.DS_Store
+Thumbs.db

@@ -668,7 +668,7 @@
   }
 
   function nextWordNumber(quiz) {
-    var max = 0;
+    var max = quiz.reservedNumber || 0;
     var i, n;
     for (i = 0; i < quiz.length; i++) {
       n = parseWordNumber(quiz[i].id);

@@ -153,13 +153,15 @@ Check ($html -notmatch '@import') 'no CSS @import'
 Check ($html -notmatch '\bXMLHttpRequest\b') 'no XMLHttpRequest usage'
 Check ($html -notmatch '\bWebSocket\b') 'no WebSocket usage'
 Check ($html -notmatch '\bsendBeacon\b') 'no sendBeacon usage'
-Check ($html -notmatch '\bfetch\s*\(') 'no fetch() calls'
+Check ($html -notmatch "\bfetch\s*\((?!url \+ '/(functions/v1/(delete-account|study-key)|rest/v1/rpc/)')") 'only approved account functions and RPCs use direct fetch'
+Check ($html -notmatch 'sb_secret_|SUPABASE_SERVICE_ROLE_KEY') 'no Supabase server credentials in the HTML'
+Check (Test-Path (Join-Path $root 'dist\auth-sdk.js')) 'local Supabase Auth client included'
 $urls = [regex]::Matches($html, 'https?://[^\s"''<>)]+')
 $nonNamespace = @()
 foreach ($m in $urls) {
     if ($m.Value -notmatch '^http://schemas\.openxmlformats\.org/') { $nonNamespace += $m.Value }
 }
-Check ($nonNamespace.Count -eq 0) 'only OOXML namespace identifiers contain http(s) URLs (no runtime network URLs)' ($nonNamespace -join ', ')
+Check ($nonNamespace.Count -eq 0) 'default guest build has no hardcoded remote endpoints' ($nonNamespace -join ', ')
 $accPos = $html.IndexOf('<span class="stat-label">Accuracy</span>')
 $wpmPos = $html.IndexOf('<span class="stat-label">WPM</span>')
 Check ($accPos -ge 0 -and $wpmPos -gt $accPos) 'Accuracy stat appears before WPM in the Practice markup'
