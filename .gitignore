@@ -1,0 +1,15 @@
+# Local-only helper with a machine-specific profile path.
+/tests/check_browser_downloads.ps1
+
+# Generated test artifacts, including literal backslashes on Linux.
+/tests/out/
+/tests\\out\\archive*.txt
+/tests\\out\\archive*.xml
+
+# Keep personal learner exports and local configuration out of Git.
+VocaTech*_Backup_*.json
+VocaTech*_Recovery_*.json
+VocaTech*_Mastered_Archive*.docx
+*.bundle
+.env
+.env.*

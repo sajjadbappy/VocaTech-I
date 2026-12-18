@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>VocaTech I — Local-First Vocabulary Typing</title>
+    <meta name="description" content="VocaTech I — a local-first vocabulary typing studio for Word Smart I. Works offline on phone, tablet, and desktop.">
+    <meta name="theme-color" id="meta-theme-color" content="#ffffff">
+    <meta name="color-scheme" content="light dark">
+    <meta name="application-name" content="VocaTech I">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="VocaTech I">
+    <meta name="format-detection" content="telephone=no">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div id="storage-warning" class="storage-warning hidden" role="alert"></div>
+
+    <header class="app-header">
+        <div class="brand">
+            <span class="logo-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
+                    <path d="M8 7.5 16 24.5 24 7.5" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M12 25.5h8" stroke="#fff" stroke-opacity=".7" stroke-width="2.4" stroke-linecap="round"/>
+                </svg>
+            </span>
+            <div class="brand-copy">
+                <span class="logo">VocaTech I</span>
+                <span class="tagline">Word Smart I · local-first typing · v1.3</span>
+            </div>
+        </div>
+
+        <nav class="tabs" id="main-nav" aria-label="Main views">
+            <button type="button" class="tab active" data-view="practice">Practice</button>
+            <button type="button" class="tab" data-view="vocabulary">Vocabulary</button>
+            <button type="button" class="tab" data-view="archive">Mastered Archive</button>
+            <button type="button" class="tab" data-view="progress">Progress</button>
+            <button type="button" class="tab" data-view="search">Search</button>
+            <button type="button" class="tab" data-view="settings">Settings</button>
+        </nav>
+
+        <div class="header-tools">
+            <button type="button" id="btn-command-palette" class="cmd-trigger" aria-label="Open command palette (Ctrl+K)" title="Command palette (Ctrl+K)">
+                <span class="cmd-trigger-icon" aria-hidden="true"></span>
+                <span class="cmd-trigger-text">Jump to…</span>
+                <kbd class="cmd-trigger-kbd">Ctrl K</kbd>
+            </button>
+            <button type="button" id="btn-install-app" class="btn install-btn hidden" title="Install VocaTech I as an app">Install app</button>
+            <div class="clock-box" title="Local time">
+                <span id="clock-time" class="clock-time">--:--:-- --</span>
+                <span id="clock-date" class="clock-date">----------</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="app-main" id="main-content">
+        <!-- ===================== PRACTICE ===================== -->
+        <section id="view-practice" class="view">
+            <div class="view-head">
+                <div class="view-head-copy">
+                    <h2>Practice</h2>
+                    <p class="sub">Type continuously — the prompt advances the instant it matches exactly. Accuracy comes first.</p>
+                </div>
+                <div class="practice-controls">
+                    <label class="field"><span>Quiz</span><select id="practice-quiz-select"></select></label>
+                    <label class="field"><span>Mode</span>
+                        <select id="practice-mode-select">
+                            <option value="word-sentence">Word + Sentence</option>
+                            <option value="words-only">Words Only</option>
+                            <option value="definitions">Definitions</option>
+                            <option value="sentences-only">Sentences Only</option>
+                            <option value="recall">Recall from clue</option>
+                            <option value="story">Story</option>
+                        </select>
+                    </label>
+                    <button type="button" id="btn-practice-start" class="btn primary">Start quiz</button>
+                    <button type="button" id="btn-practice-review" class="btn">Review missed</button>
+                    <button type="button" id="btn-practice-pause" class="btn" disabled>Pause</button>
+                </div>
+            </div>
+
+            <div class="practice-card card">
+                <div id="practice-paused-banner" class="paused-banner hidden" role="status">
+                    <div>
+                        <strong>Paused session saved</strong>
+                        <span id="practice-paused-info" class="muted"></span>
+                    </div>
+                    <div class="paused-actions">
+                        <button type="button" id="btn-practice-resume" class="btn primary">Resume session</button>
+                        <button type="button" id="btn-practice-discard" class="btn">Discard paused session</button>
+                    </div>
+                </div>
+                <div class="practice-meta">
+                    <span id="practice-queue-info" class="pill">No active session</span>
+                    <span id="practice-item-info" class="muted"></span>
+                </div>
+                <div class="practice-progress" aria-hidden="true"><span id="practice-progress-fill"></span></div>
+                <div id="practice-label" class="prompt-label"></div>
+                <div id="prompt-text" class="prompt-text" aria-live="polite"></div>
+                <textarea id="practice-input" class="typing-input" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="done" placeholder="Choose a quiz and press Start quiz to begin."></textarea>
+                <div id="practice-enter-hint" class="enter-hint hidden">Press Enter to submit your recall answer.</div>
+                <div class="practice-stats">
+                    <div class="stat-inline accuracy"><span class="stat-label">Accuracy</span> <strong id="stat-accuracy">100%</strong></div>
+                    <div class="stat-inline wpm"><span class="stat-label">WPM</span> <strong id="stat-wpm">0</strong></div>
+                    <div class="stat-inline"><span class="stat-label">Session</span> <strong id="stat-session">0 words</strong></div>
+                </div>
+                <div id="practice-message" class="practice-message"></div>
+                <div id="practice-summary-actions" class="practice-summary-actions hidden">
+                    <button type="button" id="btn-retry-session-mistakes" class="btn primary">Retry This Session&rsquo;s Mistakes</button>
+                </div>
+            </div>
+            <div class="practice-tips" aria-hidden="true">
+                <span class="tip-chip"><kbd>Ctrl</kbd>+<kbd>K</kbd> Command palette</span>
+                <span class="tip-chip"><kbd>Alt</kbd>+<kbd>N</kbd> Quick add a word</span>
+                <span class="tip-chip">Progress saves automatically</span>
+            </div>
+        </section>
+
+        <!-- ===================== VOCABULARY ===================== -->
+        <section id="view-vocabulary" class="view hidden">
+            <div class="reader-head">
+                <div><span class="reader-collection">Word Smart I</span><h2>Vocabulary</h2></div>
+                <label class="field"><span>Quiz</span><select id="vocab-quiz-select"></select></label>
+            </div>
+            <div id="vocab-count" class="reader-count"></div>
+            <div class="card search-card" id="vocab-search-card">
+                <div class="card-head">
+                    <h3>Find a word across all quizzes</h3>
+                    <span id="vocab-results-count" class="muted"></span>
+                </div>
+                <div class="search-bar">
+                    <input id="vocab-search-input" type="search" class="input" placeholder="Search word, meaning, or word ID across all quizzes..." autocomplete="off" spellcheck="false" aria-label="Search word, meaning, or word ID across all quizzes">
+                    <button type="button" id="vocab-search-clear" class="btn">Clear</button>
+                </div>
+                <div class="filter-row">
+                    <div id="vocab-filters" class="search-filters"></div>
+                    <label class="filter-check"><input type="checkbox" id="vocab-filter-missing-meaning"> Missing meaning</label>
+                    <label class="filter-check"><input type="checkbox" id="vocab-filter-missing-example"> Missing example</label>
+                </div>
+                <div id="vocab-search-results" class="search-results hidden"></div>
+            </div>
+            <div id="quiz-reading" class="book-reading"></div>
+            <div id="vocab-list" class="reader-list"></div>
+            <details class="book-reading">
+                <summary>About the vocabulary and dictionary sources</summary>
+                <div id="book-notes"></div>
+            </details>
+        </section>
+
+        <!-- ===================== ARCHIVE ===================== -->
+        <section id="view-archive" class="view hidden">
+            <div class="view-head">
+                <div class="view-head-copy">
+                    <h2>Mastered Archive</h2>
+                    <p class="sub">Words leave active practice automatically after 3 clean mastery passes. Their quiz, number, meaning, and example are preserved.</p>
+                </div>
+                <div class="archive-actions">
+                    <button type="button" id="btn-export-docx" class="btn primary">Download archive (.docx)</button>
+                    <button type="button" id="btn-export-json" class="btn">Export JSON backup</button>
+                    <button type="button" id="btn-import-json" class="btn">Import backup</button>
+                    <input type="file" id="import-json-input" class="visually-hidden" accept=".json,application/json">
+                </div>
+            </div>
+            <div id="archive-msg" class="inline-msg"></div>
+            <div class="archive-note card">
+                <strong>Word document export</strong> generates a real, editable <code>.docx</code> grouped by quiz and sorted numerically (quiz ID, word, meaning, example). Exporting never changes your archive. <strong>Restore</strong> returns a word to its original quiz and number with mastery passes reset to 0/3.
+            </div>
+            <div class="card archive-practice-card" id="archive-practice-card">
+                <div class="card-head">
+                    <h3>Practise mastered words</h3>
+                    <span class="muted">Practice without restoring — archived status, mastery passes, quiz assignments, and IDs stay unchanged.</span>
+                </div>
+                <div class="archive-practice-row">
+                    <label class="field"><span>Archived words</span><select id="archive-practise-quiz-select"><option value="ALL">All mastered words</option></select></label>
+                    <button type="button" id="btn-practise-mastered" class="btn primary">Practise mastered words</button>
+                    <span id="archive-practise-info" class="muted"></span>
+                </div>
+                <div id="archive-practise-msg" class="inline-msg"></div>
+            </div>
+            <div class="card search-card" id="archive-search-card">
+                <div class="card-head">
+                    <h3>Search Mastered Archive &amp; all quizzes</h3>
+                    <span id="archive-results-count" class="muted"></span>
+                </div>
+                <p class="sub small">Search across every quiz without changing the words&rsquo; status. Results show quiz, ID, and whether each word is active or mastered.</p>
+                <div class="search-bar">
+                    <input id="archive-search-input" type="search" class="input" placeholder="Search word, meaning, or word ID across all quizzes..." autocomplete="off" spellcheck="false">
+                    <button type="button" id="archive-search-clear" class="btn">Clear</button>
+                </div>
+                <div class="filter-row">
+                    <div id="archive-filters" class="search-filters"></div>
+                    <label class="filter-check"><input type="checkbox" id="archive-filter-missing-meaning"> Missing meaning</label>
+                    <label class="filter-check"><input type="checkbox" id="archive-filter-missing-example"> Missing example</label>
+                </div>
+                <div id="archive-search-results" class="search-results hidden"></div>
+            </div>
+            <div id="archive-list" class="archive-list"></div>
+        </section>
+
+        <!-- ===================== PROGRESS ===================== -->
+        <section id="view-progress" class="view hidden">
+            <div class="view-head">
+                <div class="view-head-copy">
+                    <h2>Progress &amp; Analytics</h2>
+                    <p class="sub">Dynamic statistics from your saved practice history, calendar, charts, and pace predictions.</p>
+                </div>
+                <div class="progress-actions">
+                    <button type="button" id="btn-recalc-progress" class="btn">Refresh stats</button>
+                </div>
+            </div>
+
+            <div class="stats-grid" id="stats-grid">
+                <div class="stat-card"><span class="stat-title">Total words</span><strong id="stat-total-words">0</strong></div>
+                <div class="stat-card"><span class="stat-title">Active words</span><strong id="stat-active-words">0</strong></div>
+                <div class="stat-card"><span class="stat-title">Mastered</span><strong id="stat-mastered">0</strong></div>
+                <div class="stat-card"><span class="stat-title">Avg accuracy</span><strong id="stat-avg-accuracy">0%</strong></div>
+                <div class="stat-card"><span class="stat-title">Avg WPM</span><strong id="stat-avg-wpm">0</strong></div>
+                <div class="stat-card"><span class="stat-title">Words typed</span><strong id="stat-total-typed">0</strong></div>
+                <div class="stat-card"><span class="stat-title">Today</span><strong id="stat-today-words">0</strong></div>
+                <div class="stat-card"><span class="stat-title">Streak</span><strong id="stat-streak">0 days</strong></div>
+            </div>
+
+            <div class="progress-grid">
+                <div class="card calendar-card">
+                    <div class="card-head">
+                        <h3>Activity calendar</h3>
+                        <div class="calendar-nav">
+                            <button type="button" id="btn-cal-prev" class="btn small-btn" aria-label="Previous month">&#8249;</button>
+                            <strong id="cal-month-label"></strong>
+                            <button type="button" id="btn-cal-next" class="btn small-btn" aria-label="Next month">&#8250;</button>
+                            <button type="button" id="btn-cal-today" class="btn small-btn">Today</button>
+                        </div>
+                    </div>
+                    <div class="calendar-tools">
+                        <label class="field inline-field"><span>Jump to date</span><input type="date" id="calendar-native-date" class="input native-date"></label>
+                        <button type="button" id="btn-clear-date" class="btn small-btn">Show all history</button>
+                    </div>
+                    <div id="calendar-grid" class="calendar-grid"></div>
+                    <div class="calendar-legend">
+                        <span><i class="legend-box lvl-0"></i> none</span>
+                        <span><i class="legend-box lvl-1"></i> 1–9</span>
+                        <span><i class="legend-box lvl-2"></i> 10–24</span>
+                        <span><i class="legend-box lvl-3"></i> 25–49</span>
+                        <span><i class="legend-box lvl-4"></i> 50+ words</span>
+                    </div>
+                    <div id="day-detail" class="day-detail"></div>
+                </div>
+
+                <div class="card prediction-card">
+                    <h3>Pace &amp; prediction</h3>
+                    <div id="prediction-card" class="prediction-body"></div>
+                </div>
+            </div>
+
+            <div class="progress-grid">
+                <div class="card graph-card">
+                    <h3>Words typed — last 14 days</h3>
+                    <canvas id="graph-words" width="640" height="240"></canvas>
+                </div>
+                <div class="card graph-card">
+                    <h3>Accuracy trend — last 14 days</h3>
+                    <canvas id="graph-accuracy" width="640" height="240"></canvas>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3>Past practice sessions</h3>
+                    <span id="history-filter-info" class="muted"></span>
+                </div>
+                <div class="table-wrap">
+                    <table id="history-table" class="history-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Time</th>
+                                <th>Quiz</th>
+                                <th>Mode</th>
+                                <th>Words</th>
+                                <th>Accuracy</th>
+                                <th>WPM</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================== SEARCH ===================== -->
+        <section id="view-search" class="view hidden">
+            <div class="view-head">
+                <div class="view-head-copy">
+                    <h2>Search across all quizzes</h2>
+                    <p class="sub">Find words by spelling, meaning, word ID, synonym, antonym or personal note. Combine filters with or without a search term.</p>
+                </div>
+            </div>
+            <div class="card search-card" id="global-search-card">
+                <div class="card-head">
+                    <h3>Find a word anywhere</h3>
+                    <span id="global-search-results-count" class="muted"></span>
+                </div>
+                <div class="search-bar">
+                    <input id="global-search-input" type="search" class="input" placeholder="Search word, meaning, or word ID across all quizzes..." autocomplete="off" spellcheck="false" aria-label="Search word, meaning, or word ID across all quizzes">
+                    <button type="button" id="global-search-clear" class="btn">Clear</button>
+                </div>
+                <div id="global-filters" class="search-filters"></div>
+                <div id="global-search-empty" class="empty-state">Type a search term or choose a filter to see matching words.</div>
+                <div id="global-search-results" class="search-results hidden"></div>
+            </div>
+        </section>
+
+        <!-- ===================== SETTINGS ===================== -->
+        <section id="view-settings" class="view hidden">
+            <div class="view-head">
+                <div class="view-head-copy">
+                    <h2>Settings</h2>
+                    <p class="sub">One place for appearance, practice preferences, and data management. Changes are saved automatically.</p>
+                </div>
+                <div class="view-head-actions">
+                    <button type="button" id="btn-shortcuts-help" class="btn">Keyboard shortcuts</button>
+                </div>
+            </div>
+
+            <details class="card manual-panel" id="manual-panel">
+                <summary>Manual vocabulary management</summary>
+            <div class="card" id="quick-add-card">
+                <div class="card-head">
+                    <h3 class="quick-heading">Quick add <span class="quick-target" aria-live="polite" aria-atomic="true"><span class="vocab-id" id="quick-next-id"></span> · <span id="quick-quiz-name"></span></span></h3>
+                    <span class="entry-shortcuts"><span><kbd>Alt+N</kbd> Focus word</span><span><kbd>Enter</kbd> Add</span><span><kbd>Ctrl+Enter</kbd> Save &amp; Add Next</span></span>
+                </div>
+                <div class="quick-add-row" style="margin-bottom:12px"><label class="field"><span>Entry category</span><select id="entry-category"></select></label><button type="button" class="btn" id="category-new">New category</button><button type="button" class="btn" id="category-rename">Rename category</button><span id="entry-count" class="muted"></span></div>
+                <div class="quick-add-row">
+                    <input id="quick-word" type="text" class="input word-input" aria-label="Word" aria-describedby="quick-next-id quick-quiz-name" aria-keyshortcuts="Alt+N" placeholder="Word" autocomplete="off" spellcheck="false">
+                    <input id="quick-meaning" type="text" class="input" aria-label="Meaning" placeholder="Meaning (optional)" autocomplete="off">
+                    <input id="quick-example" type="text" class="input" aria-label="Example sentence" placeholder="Example sentence (optional)" autocomplete="off">
+                    <input id="quick-usage" type="text" class="input" aria-label="Usage sentence" placeholder="Usage sentence (optional)" autocomplete="off">
+                </div>
+                <details class="study-fields" id="quick-details">
+                    <summary>Synonyms, antonyms &amp; personal notes</summary>
+                    <div id="quick-study-fields" class="study-grid"></div>
+                </details>
+                <div class="quick-add-row quick-options">
+                    <fieldset id="quick-parts" class="speech-picker"></fieldset>
+                    <button type="button" id="btn-quick-add" class="btn primary">Save &amp; Add Next</button>
+                    <button type="button" id="btn-add-practise" class="btn">Add &amp; practise</button>
+                </div>
+                <div id="quick-add-msg" class="inline-msg" role="status"></div>
+            </div>
+
+            <div class="card">
+                <h3>Bulk paste</h3>
+                <p class="sub small">Separate words with commas or new lines, or use <code>word | meaning | example</code>. Review the list before saving.</p>
+                <textarea id="bulk-input" aria-label="Bulk paste" class="bulk-input" rows="3" placeholder="abash | to embarrass | The applause seemed to abash the speaker.&#10;abate, abdicate, aberration"></textarea>
+                <div class="row-actions">
+                    <button type="button" id="btn-bulk-preview" class="btn primary" aria-controls="bulk-preview" aria-expanded="false">Preview words</button>
+                </div>
+                <div id="bulk-msg" class="inline-msg" role="status"></div>
+                <div id="bulk-preview" class="hidden">
+                    <div class="bulk-scroll" tabindex="0" role="region" aria-label="Bulk preview">
+                        <table class="bulk-table">
+                            <thead><tr><th scope="col">Word</th><th scope="col">Meaning</th><th scope="col">Example</th><th scope="col">Action</th></tr></thead>
+                            <tbody id="bulk-rows"></tbody>
+                        </table>
+                    </div>
+                    <div class="row-actions">
+                        <button type="button" id="btn-bulk-add" class="btn primary" disabled>Add words</button>
+                        <button type="button" id="btn-bulk-cancel" class="btn">Back to editing</button>
+                    </div>
+                </div>
+            </div>
+
+                <div class="card">
+                    <label class="field"><span>Saved word</span><select id="manage-word"></select></label>
+                    <div class="row-actions">
+                        <button id="manage-edit" class="btn">Edit word</button>
+                        <button id="manage-delete" class="btn">Delete word</button>
+                    </div>
+                    <button type="button" class="btn hidden" id="restore-qz1-starters">Restore Quick Quiz 1 starter words</button>
+                </div>
+            </details>
+            <div class="card settings-section" id="settings-appearance">
+                <h3>Appearance</h3>
+                <p class="sub small">Choose a theme. The selection applies immediately across the whole app and is remembered between sessions.</p>
+                <div class="theme-options" role="radiogroup" aria-label="Theme">
+                    <label class="theme-option" data-theme-option="light">
+                        <input type="radio" name="theme-preference" id="theme-light" value="light">
+                        <span class="theme-swatch swatch-light" aria-hidden="true"><i></i><b></b><em></em></span>
+                        <span class="theme-option-title">Light</span>
+                        <span class="theme-option-desc">Bright background with dark text.</span>
+                    </label>
+                    <label class="theme-option" data-theme-option="dark">
+                        <input type="radio" name="theme-preference" id="theme-dark" value="dark">
+                        <span class="theme-swatch swatch-dark" aria-hidden="true"><i></i><b></b><em></em></span>
+                        <span class="theme-option-title">Dark</span>
+                        <span class="theme-option-desc">Low-light background with light text.</span>
+                    </label>
+                    <label class="theme-option" data-theme-option="sepia">
+                        <input type="radio" name="theme-preference" id="theme-sepia" value="sepia">
+                        <span class="theme-swatch swatch-sepia" aria-hidden="true"><i></i><b></b><em></em></span>
+                        <span class="theme-option-title">Sepia</span>
+                        <span class="theme-option-desc">Warm paper tones for comfortable reading.</span>
+                    </label>
+                    <label class="theme-option" data-theme-option="system">
+                        <input type="radio" name="theme-preference" id="theme-system" value="system">
+                        <span class="theme-swatch swatch-system" aria-hidden="true"><i></i><b></b><em></em></span>
+                        <span class="theme-option-title">System Default</span>
+                        <span class="theme-option-desc">Follow your device&rsquo;s light or dark setting.</span>
+                    </label>
+                </div>
+                <div id="theme-status" class="inline-msg"></div>
+                <div class="appearance-row">
+                    <label class="filter-check"><input type="checkbox" id="settings-show-parts"> Show parts of speech</label>
+                    <div class="text-scale-row">
+                        <span class="text-scale-label">Text size</span>
+                        <div class="segmented" role="group" aria-label="Text size">
+                            <button type="button" id="btn-text-smaller" class="seg-btn" aria-label="Decrease text size">A−</button>
+                            <button type="button" id="btn-text-reset" class="seg-btn" aria-label="Default text size">A</button>
+                            <button type="button" id="btn-text-larger" class="seg-btn" aria-label="Increase text size">A+</button>
+                        </div>
+                        <span id="text-size-status" class="muted"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card settings-section" id="settings-practice">
+                <h3>Practice Preferences</h3>
+                <p class="sub small">Set the default quiz and practice mode used when you start practising or open the Vocabulary view.</p>
+                <div class="settings-row">
+                    <label class="field"><span>Default quiz</span><select id="settings-quiz-select"></select></label>
+                    <label class="field"><span>Default practice mode</span>
+                        <select id="settings-mode-select">
+                            <option value="word-sentence">Word + Sentence</option>
+                            <option value="words-only">Words Only</option>
+                            <option value="definitions">Definitions</option>
+                            <option value="sentences-only">Sentences Only</option>
+                            <option value="recall">Recall from clue</option>
+                            <option value="story">Story</option>
+                        </select>
+                    </label>
+                </div>
+                <div id="settings-practice-msg" class="inline-msg"></div>
+            </div>
+
+            <div class="card settings-section" id="settings-data">
+                <h3>Data Management</h3>
+                <p class="sub small">Back up or restore your saved data, or reset your tracked statistics.</p>
+                <div class="settings-data-actions">
+                    <button type="button" id="settings-export-json" class="btn">Export JSON backup</button>
+                    <button type="button" id="settings-import-json" class="btn">Import backup</button>
+                    <input type="file" id="settings-import-json-input" class="visually-hidden" accept=".json,application/json">
+                </div>
+                <div class="recovery-box">
+                    <h4>Local restore point</h4>
+                    <p class="sub small">Save a copy in this browser. Each successful import replaces this copy with your previous data. Export JSON for a separate backup.</p>
+                    <p class="small" id="recovery-info"></p>
+                    <div class="settings-data-actions">
+                        <button type="button" id="btn-save-point" class="btn">Save restore point</button>
+                        <button type="button" id="btn-restore-point" class="btn" disabled>Restore previous data</button>
+                        <button type="button" id="btn-remove-point" class="btn" disabled>Remove restore point</button>
+                        <button type="button" id="btn-export-original" class="btn hidden">Download unreadable data</button>
+                    </div>
+                </div>
+                <div class="danger-zone">
+                    <h4>Clear All Stats</h4>
+                    <p>Resets all tracked statistics: practice history and sessions, average accuracy, average WPM, words-typed totals, today&rsquo;s words, streak, activity calendar, graphs, pace predictions, and missed-word counts. Saved words, mastery progress, Mastered Archive entries, and preferences are kept.</p>
+                    <button type="button" id="btn-clear-stats" class="btn danger">Clear All Stats</button>
+                </div>
+                <div id="settings-msg" class="inline-msg" role="status"></div>
+            </div>
+
+            <div class="card app-status-card" id="app-status-card">
+                <div class="app-status-copy">
+                    <h3>Install &amp; offline</h3>
+                    <p class="sub small" id="app-status-text">VocaTech I works offline and can be installed like a native app on supported browsers. Your data stays on this device.</p>
+                </div>
+                <div class="app-status-actions">
+                    <button type="button" id="settings-install-app" class="btn primary">Install app</button>
+                    <span id="app-offline-badge" class="pill">Local only</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div id="command-palette" class="cmdk hidden" role="dialog" aria-modal="true" aria-label="Command palette">
+        <div class="cmdk-backdrop" data-cmdk-close="1"></div>
+        <div class="cmdk-panel" role="document">
+            <div class="cmdk-search-row">
+                <span class="cmdk-search-icon" aria-hidden="true"></span>
+                <input id="cmdk-input" class="cmdk-input" type="text" placeholder="Jump to a view, quiz, or action…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search commands">
+                <kbd>Esc</kbd>
+            </div>
+            <div id="cmdk-list" class="cmdk-list" role="listbox" aria-label="Commands"></div>
+            <div class="cmdk-footer" aria-hidden="true">
+                <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+                <span><kbd>Enter</kbd> run</span>
+                <span><kbd>Ctrl</kbd>+<kbd>K</kbd> toggle</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-root"></div>
+    <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="false"></div>
+
+    <script src="book.js"></script>
+    <script src="core.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
