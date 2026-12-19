@@ -2,29 +2,31 @@
 
 The browser saves study data locally. Invited learners can enable [synchronization](SYNC.md) or [transfer existing study data](MIGRATION.md) to PostgreSQL. See [Auth configuration](AUTH.md) for invitations, sign-in and account deletion. No hosted project reference, API key or database password is required to run the isolated tests.
 
-**Manual approval required before hosted setup:** migration 004 loads the educational catalog into tables readable by anonymous clients. Review the [redistribution hold](../CONTENT-PROVENANCE.md) before applying the migrations outside a disposable local environment.
+**Private staging only.** Disable public registration and anonymous Auth before applying migrations. The HTML includes the full catalog, so protect the site and all preview URLs separately. The [redistribution hold](../CONTENT-PROVENANCE.md) remains in effect.
 
 ## Files and order
 
-Apply the seven migrations once, in filename order, through the Supabase CLI. Each migration should run as a transaction.
+Apply all nine migrations once, in filename order, through the Supabase CLI. Each migration should run as a transaction.
 
 | Migration | Contents |
 | --- | --- |
 | `20261218000100_library.sql` | Three shared tables, membership keys, checks and public read policies |
 | `20261218000200_learner_data.sql` | Practice mode enum, nine private tables, indexes, owner policies, archive and missed-word views |
 | `20261218000300_account_operations.sql` | Restricted writer role, owner policies for RPC writes, private implementation and public invoker function |
+| `20261218000350_private_catalog.sql` | Remove browser access and verify denial before seeding |
 | `20261218000400_catalog_v1.sql` | Initial shared educational records, with no learner records |
 | `20261218000500_study_sync.sql` | Transactional sync batches, restricted receipts, restore epochs and incremental reads. See [sync guide](SYNC.md). |
 | `20261218000600_local_migration.sql` | Account-scoped preview, transactional migration and verification receipts. See [migration guide](MIGRATION.md). |
 | `20261218000700_session_boundary.sql` | Require a live, matching Auth session for all private reads and writes, including RPCs. See [security report](../SECURITY.md). |
+| `20261218000750_catalog_sessions.sql` | Allow catalog reads only with a confirmed, active session |
 
-The seventh migration's owner must be able to read the referenced `auth.sessions` and `auth.users` columns. The private no-argument helper returns only a boolean for the current JWT. It has an empty search path. Never expose `vocatech_private` or grant managed Auth table access to API or writer roles. Test the hosted Auth schema and claims on a disposable development account before release.
+The owner of migration 00700 must be able to read the referenced `auth.sessions` and `auth.users` columns. The private no-argument helper returns only a boolean for the current JWT. It has an empty search path. Never expose `vocatech_private` or grant managed Auth table access to API or writer roles. Test the hosted Auth schema and claims on a disposable development account before release.
 
 Target: **PostgreSQL 17**, Supabase Auth (`auth.users`, `auth.uid()`, `auth.jwt()`), API roles `anon` and `authenticated`. Use a new, dedicated project. These migrations assume the object names, including the cluster role `vocatech_writer`, are unused. The migration administrator needs schema creation, role creation/membership, references to `auth.users(id)` and permission to grant the writer schema usage. The writer needs execute access to the standard Auth identity helpers. A missing permission should stop setup; do not grant the writer superuser, `BYPASSRLS` or table ownership.
 
 ### Local configuration
 
-`config.toml` sets the local CLI project name, PostgreSQL major version, database port 54322, API port 54321, a 1,000-row API limit, and the local Auth site URL for the existing `serve.ps1` address. Only `public` is exposed via the Data API. Keep `vocatech_private` unexposed. The seed is a migration, so the CLI seed step is off. Anonymous Auth sign-ins and public signups are off; guest catalog access uses the `anon` database role. Configure invitation-only email authentication as described in [AUTH.md](AUTH.md).
+`config.toml` sets the local CLI project name, PostgreSQL major version, database port 54322, API port 54321, a 1,000-row API limit, and the local Auth site URL for the existing `serve.ps1` address. Only `public` is exposed via the Data API. Keep `vocatech_private` unexposed. The seed is a migration, so the CLI seed step is off. Anonymous Auth sign-ins and public signups are off. Guests use the bundled book locally. Configure invitation-only email authentication as described in [AUTH.md](AUTH.md).
 
 These local settings **do not configure a hosted project**. Database tests need no frontend environment variables. Keep `.env` files, Supabase CLI state, personal JSON exports and database credentials outside version control and both output directories. The [browser configuration](../README.md#supabase-setup) needs only the project URL and publishable key. Never put a database password, secret key, service-role key, CLI access token or SMTP credential in a frontend build or chat.
 
@@ -62,7 +64,7 @@ The SQL suite uses psql commands and PL/pgSQL assertions, not pgTAP. It needs a 
 
 ## Hosted development setup — account owner action required
 
-1. Sign in to Supabase yourself, create an **empty development project**, select PostgreSQL 17 where offered, and retain the generated database password privately. Confirm that the educational material is cleared for public access before applying the catalog migration. The read policies intentionally let anyone read it.
+1. Create an **empty private staging project**, select PostgreSQL 17 where offered, and retain the generated database password privately.
 2. In Auth settings, configure your actual approved development site URL and exact callback URLs. Disable public signup and anonymous sign-ins. Enable email/password and email confirmation, set the password policy and follow the [invitation and SMTP instructions](AUTH.md#configure-a-private-development-project). Do not enable arbitrary preview redirects.
 3. In API settings expose `public` only for this app, with RLS enabled. Keep the private schema out of the exposed list. Verify that the project has the standard Supabase roles and identity helpers. Use different projects for development and production.
 4. With a current Supabase CLI, run the following from `VocaTech-I/`. Replace the placeholder locally. Use interactive prompts; do not paste secrets into commands or source files.
@@ -74,15 +76,15 @@ The SQL suite uses psql commands and PL/pgSQL assertions, not pgTAP. It needs a 
    supabase db push --linked --dry-run
    ```
 
-5. Confirm the linked project and pending versions (seven on an empty project, only `00700` after Phase 9). Stop on any unexpected history, naming conflict or permission error. After approval, apply with `supabase db push --linked`, then check `supabase migration list --linked` again.
-6. In development, use two actual confirmed test accounts and their separate user sessions. Verify public reads, an authenticated initialization per account and cross-account filtering through the Data API. Confirm that client credentials cannot write tables directly or read operation receipts. A dashboard administrator session bypasses ordinary client permissions and cannot establish user isolation.
+5. Confirm the linked project and nine pending versions on an empty project. Stop on any unexpected history, naming conflict or permission error. After approval, apply with `supabase db push --linked`, then check `supabase migration list --linked` again.
+6. Use two confirmed test accounts and their separate sessions. Verify denial of anonymous catalog reads, authenticated initialization per account and cross-account filtering through the Data API. Confirm that client credentials cannot write tables directly or read operation receipts. A dashboard administrator session bypasses ordinary client permissions and cannot establish user isolation.
 7. Before any future production release, take a database backup, retain the Phase 2 Git bundle and separately export the original learner JSON from its original browser profile. Review migration history and run the same acceptance checks in staging. If a migration fails, stop, inspect its transaction and recorded version, and prepare a reviewed forward correction. Do not edit applied versions, clear the schema, disable RLS or reset a database containing learner data.
 
 ## Access model
 
 | Object | Guest (`anon`) | Registered user (`authenticated`) |
 | --- | --- | --- |
-| `book_quizzes`, `book_words`, `book_quiz_words` | Read | Read |
+| `book_quizzes`, `book_words`, `book_quiz_words` | None | Read with a confirmed, active session |
 | `profiles`, `user_quizzes`, `user_words`, `word_progress`, `practice_sessions`, `user_preferences`, `session_checkpoints`, `sync_state` | None | Own rows only, including sync tombstones |
 | `archived_words`, `missed_words` | None | Own live records via security-invoker views |
 | `sync_operations`, `study_receipts`, `migration_receipts` | None | No direct access |

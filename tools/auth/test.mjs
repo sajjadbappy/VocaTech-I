@@ -382,6 +382,7 @@ try {
   await add('bravoonlyword','Private note bravo');
   await exercise('bravoonlyword',false);
   const bProgress=await backup();
+  assert.doesNotMatch(await page.locator('#local-save-status').textContent(), /memory only/);
   assert.equal(bProgress.history.length,1);
   assert.equal(bProgress.history[0].accuracy,100);
   // Copy A's ciphertext over B's slot in this disposable browser. Even with

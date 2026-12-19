@@ -10515,14 +10515,27 @@ window.VocaAuthConfig = { url: '', publishableKey: '' };
     });
     window.addEventListener('online', verify);
     window.addEventListener('offline', status);
-    let store;
+    function openWorkspace(store) {
+      if (!check()) return;
+      show();
+      if (error) message(errorText(error), true);
+      init(user?.id, store, user?.email);
+    }
     if (user) {
       try {
         // Check for explicit revocation before displaying decrypted data.
         // A transport failure still permits the existing offline workspace.
         await verify();
         if (!check()) return;
-        store = await accountStore(session, check);
+        // Two tabs can observe the same first login. Serialize the snapshot
+        // read through the first synchronous save, which uses a fresh nonce.
+        const open = async () => openWorkspace(await accountStore(session, check));
+        if (navigator.locks) {
+          await navigator.locks.request('vocatech-init:' + session.user.id, open);
+        } else {
+          await open();
+        }
+        return;
       } catch (_) {
         if (leaving) return;
         const panel = el('panel');
@@ -10537,10 +10550,7 @@ window.VocaAuthConfig = { url: '', publishableKey: '' };
         return;
       }
     }
-    if (!check()) return;
-    show();
-    if (error) message(errorText(error), true);
-    init(user?.id, store, user?.email);
+    openWorkspace();
   }
   function start(init) {
     let started = false;

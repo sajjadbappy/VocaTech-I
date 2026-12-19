@@ -1,5 +1,5 @@
 /* VocaTech I offline app shell service worker. */
-var CACHE_NAME = 'vocatech-i-shell-v11';
+var CACHE_NAME = 'vocatech-i-shell-v12';
 var ENTRY = './VocaTech I.html';
 var ENTRY_INTEGRITY = '';
 var SHELL_FILES = [ENTRY, './auth-sdk.js', './manifest.webmanifest', './icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];

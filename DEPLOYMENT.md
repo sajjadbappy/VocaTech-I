@@ -2,6 +2,12 @@
 
 **Current release status: hold public distribution.** See the [content review](CONTENT-PROVENANCE.md) and [security requirements](SECURITY.md). Local builds and loopback testing can proceed. A guest-only preview on a public URL would still distribute the vocabulary.
 
+## Private Git staging
+
+Grant the Cloudflare GitHub App access only to `sajjadbappy/VocaTech-I`. Use `cloud-migration` for production and disable preview builds and automatic deployments during setup. Leave `VOCATECH_PRIVATE_STAGING` unset. The Pages build will fail closed until explicitly enabled.
+
+Protect the assigned `pages.dev` hostname and its wildcard subdomains with Cloudflare Access. Restrict access to approved testers. Check the root, assets, branch aliases and deployment URLs from a signed-out browser using a harmless placeholder before publishing the application. Preview protection alone leaves the root exposed. After verification, set `VOCATECH_PRIVATE_STAGING=access-verified` in production only and configure both public Supabase variables. This flag records operator approval; it cannot enforce or inspect Cloudflare policies. Direct uploads bypass this check.
+
 ## Build settings
 
 Run commands from `VocaTech-I/`, the directory containing `wrangler.jsonc`. The application is static vanilla HTML, CSS and JavaScript. No Pages Functions, server runtime or framework adapter is required.

@@ -36,9 +36,7 @@ begin
     assert (select relrowsecurity from pg_class where oid=('public.'||t)::regclass), t;
     assert not has_table_privilege('anon','public.'||t,'INSERT,UPDATE,DELETE,TRUNCATE'), t;
     assert not has_table_privilege('authenticated','public.'||t,'INSERT,UPDATE,DELETE,TRUNCATE'), t;
-    if t not like 'book_%' then
-      assert not has_table_privilege('anon','public.'||t,'SELECT'), t;
-    end if;
+    assert not has_table_privilege('anon','public.'||t,'SELECT'), t;
   end loop;
   assert not has_table_privilege('authenticated','public.sync_operations','SELECT');
   assert not has_function_privilege('anon','vocatech_private.active_session()','EXECUTE');
@@ -64,24 +62,35 @@ end $$;
 set local role anon;
 do $$
 begin
+  perform pg_temp.expect_error('select * from public.book_quizzes','42501');
+  perform pg_temp.expect_error('select * from public.book_words','42501');
+  perform pg_temp.expect_error('select * from public.book_quiz_words','42501');
+  perform pg_temp.expect_error('select * from public.user_words','42501');
+  perform pg_temp.expect_error('select * from public.archived_words','42501');
+  perform pg_temp.expect_error('update public.book_quizzes set title=''edited''','42501');
+  perform pg_temp.expect_error('select pg_temp.change(''initialize'',''{}'',0)','42501');
+end $$;
+\echo PASS: guest denied catalog, private reads, RPC and writes
+
+set local role authenticated;
+do $$ begin
+  assert not exists (select from public.book_words);
+end $$;
+select pg_temp.expect_error('select pg_temp.change(''initialize'',''{}'',0)','42501');
+set local request.jwt.claims = '{"role":"authenticated","sub":"10000000-0000-4000-8000-000000000001","is_anonymous":true}';
+select pg_temp.expect_error('select pg_temp.change(''initialize'',''{}'',0)','42501');
+set local request.jwt.claims = '{"role":"authenticated","sub":"10000000-0000-4000-8000-000000000001","session_id":"f0000000-0000-4000-8000-000000000001"}';
+do $$
+begin
   assert (select count(*)=86 from public.book_quizzes);
   assert (select count(*)=893 from public.book_words);
   assert (select count(*)=899 from public.book_quiz_words);
   assert (select sum(jsonb_array_length(usage_notes))=26 from public.book_quizzes);
   assert not exists (select from public.book_quiz_words m join public.book_quizzes b using(quiz_code)
                      where strpos(b.story_text,m.typing_sentence)=0);
-  perform pg_temp.expect_error('select * from public.user_words','42501');
-  perform pg_temp.expect_error('select * from public.archived_words','42501');
-  perform pg_temp.expect_error('update public.book_quizzes set title=''edited''','42501');
-  perform pg_temp.expect_error('select pg_temp.change(''initialize'',''{}'',0)','42501');
 end $$;
-\echo PASS: guest catalog reads, no private reads, RPC or catalog writes
+\echo PASS: valid session can read all catalog entries
 
-set local role authenticated;
-select pg_temp.expect_error('select pg_temp.change(''initialize'',''{}'',0)','42501');
-set local request.jwt.claims = '{"role":"authenticated","sub":"10000000-0000-4000-8000-000000000001","is_anonymous":true}';
-select pg_temp.expect_error('select pg_temp.change(''initialize'',''{}'',0)','42501');
-set local request.jwt.claims = '{"role":"authenticated","sub":"10000000-0000-4000-8000-000000000001","session_id":"f0000000-0000-4000-8000-000000000001"}';
 do $$
 declare
   quiz uuid;

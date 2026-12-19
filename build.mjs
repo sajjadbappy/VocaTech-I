@@ -10,6 +10,13 @@ const root = dirname(fileURLToPath(import.meta.url));
 const src = join(root, 'src');
 const pages = process.argv.includes('--pages');
 const config = pages ? publicConfig(process.env) : null;
+if (pages && process.env.CF_PAGES === '1' &&
+    (process.env.CF_PAGES_BRANCH !== 'cloud-migration' ||
+     process.env.VOCATECH_PRIVATE_STAGING !== 'access-verified' ||
+     !process.env.VOCATECH_SUPABASE_URL?.trim() ||
+     !process.env.VOCATECH_SUPABASE_PUBLISHABLE_KEY?.trim())) {
+  throw Error('Pages deployment blocked: verify private access, branch and Supabase configuration first.');
+}
 const dist = join(root, pages ? 'pages-dist' : 'dist');
 mkdirSync(dist, { recursive: true });
 mkdirSync(join(dist, 'icons'), { recursive: true });
