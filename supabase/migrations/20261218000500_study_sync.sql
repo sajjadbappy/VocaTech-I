@@ -10,7 +10,7 @@ alter table public.study_receipts enable row level security;
 revoke all on public.study_receipts from public,anon,authenticated;
 grant select,insert on public.study_receipts to vocatech_writer;
 create policy own_receipts on public.study_receipts to vocatech_writer
-  using(user_id=(select auth.uid())) with check(user_id=(select auth.uid()));
+  using(user_id=(select vocatech_private.writer_uid())) with check(user_id=(select vocatech_private.writer_uid()));
 
 -- Distinguish a deliberate restore from a stale device with fewer passes.
 alter table public.word_progress add column restore_epoch bigint not null default 0;
@@ -65,23 +65,25 @@ select jsonb_build_object(
     select 'checkpoint',case when c.deleted_at is null then c.snapshot end
       from public.session_checkpoints c where c.user_id=s.user_id and c.device_id=p_device and c.revision>p_since
   ) rows),'{}'::jsonb))
-from public.sync_state s where s.user_id=auth.uid()
+from public.sync_state s where s.user_id=vocatech_private.writer_uid()
 $$;
 revoke all on function public.study_delta(bigint,uuid) from public,anon,authenticated;
 grant execute on function public.study_delta(bigint,uuid) to authenticated;
+-- Invoked by both the learner directly and the restricted migration writer.
+grant execute on function vocatech_private.writer_uid() to authenticated;
 
 create function vocatech_private.commit_study(p_batch uuid,p_device uuid,p_revision bigint,
   p_generation bigint,p_stats bigint,p_ops jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare
-  actor constant uuid := auth.uid();
+  actor constant uuid := vocatech_private.writer_uid();
   digest bytea;
   receipt public.study_receipts%rowtype;
   cur public.sync_state%rowtype;
   op jsonb; a text; b jsonb; code text; wid text; target uuid; qid uuid; membership uuid;
   ack jsonb;
 begin
-  if actor is null or coalesce((auth.jwt()->>'is_anonymous')::boolean,false) then
+  if actor is null then
     raise exception 'Registered account required' using errcode='42501';
   end if;
   if p_batch is null or p_device is null or jsonb_typeof(p_ops) is distinct from 'array'

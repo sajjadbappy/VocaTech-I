@@ -41,6 +41,9 @@ begin
   assert not has_table_privilege('authenticated','public.sync_operations','SELECT');
   assert not has_function_privilege('anon','vocatech_private.active_session()','EXECUTE');
   assert not has_table_privilege('vocatech_writer','auth.sessions','SELECT');
+  assert not has_schema_privilege('vocatech_writer','auth','USAGE');
+  assert has_function_privilege('authenticated','vocatech_private.writer_uid()','EXECUTE');
+  assert not has_function_privilege('anon','vocatech_private.writer_uid()','EXECUTE');
   assert not has_table_privilege('authenticated','auth.sessions','SELECT');
   assert not has_table_privilege('authenticated','public.migration_receipts','SELECT');
   assert not has_function_privilege('anon','public.migration_view(uuid,text)','EXECUTE');

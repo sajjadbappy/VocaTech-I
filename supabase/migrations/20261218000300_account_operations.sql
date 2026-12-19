@@ -5,7 +5,16 @@ grant vocatech_writer to current_user;
 create schema vocatech_private;
 revoke all on schema vocatech_private from public, anon, authenticated;
 grant usage on schema vocatech_private to authenticated;
-grant usage on schema auth, public to vocatech_writer;
+grant usage on schema public to vocatech_writer;
+-- Hosted postgres cannot delegate USAGE on the managed auth schema.
+-- Return only the current non-anonymous identity, never the JWT or Auth rows.
+create function vocatech_private.writer_uid() returns uuid
+language sql stable security definer set search_path='' as $$
+  select case when not coalesce((auth.jwt()->>'is_anonymous')::boolean,false)
+              then auth.uid() end
+$$;
+revoke all on function vocatech_private.writer_uid() from public,anon,authenticated;
+grant execute on function vocatech_private.writer_uid() to vocatech_writer;
 grant usage, create on schema vocatech_private to vocatech_writer;
 grant usage on type public.practice_mode to vocatech_writer;
 grant select on public.book_quizzes,public.book_words,public.book_quiz_words to vocatech_writer;
@@ -16,11 +25,6 @@ create policy writer_read on public.book_quiz_words for select to vocatech_write
 do $writer$
 declare t text; owner_column text;
 begin
-  if not has_schema_privilege('vocatech_writer','auth','usage')
-    or not has_function_privilege('vocatech_writer','auth.uid()','execute')
-    or not has_function_privilege('vocatech_writer','auth.jwt()','execute') then
-    raise exception 'Writer needs access to the Supabase identity helpers';
-  end if;
   foreach t in array array['profiles','user_quizzes','user_words','word_progress','practice_sessions',
                            'user_preferences','sync_state','session_checkpoints','sync_operations'] loop
     owner_column := case when t='profiles' then 'id' else 'user_id' end;
@@ -29,7 +33,7 @@ begin
       execute format('grant update on public.%I to vocatech_writer',t);
     end if;
     execute format('create policy rpc_owner on public.%I for all to vocatech_writer
-                    using (%I = (select auth.uid())) with check (%I = (select auth.uid()))',
+                    using (%I = (select vocatech_private.writer_uid())) with check (%I = (select vocatech_private.writer_uid()))',
                     t,owner_column,owner_column);
   end loop;
 end
@@ -41,7 +45,7 @@ create function vocatech_private.apply_change(
 ) returns jsonb
 language plpgsql security definer set search_path = '' as $fn$
 declare
-  actor constant uuid := auth.uid();
+  actor constant uuid := vocatech_private.writer_uid();
   body constant jsonb := p_payload;
   state_row public.sync_state%rowtype;
   receipt public.sync_operations%rowtype;
@@ -55,7 +59,7 @@ declare
   snapshot_value jsonb;
   stamp constant timestamptz := statement_timestamp();
 begin
-  if actor is null or coalesce((auth.jwt()->>'is_anonymous')::boolean, false) then
+  if actor is null then
     raise exception 'Registered account required' using errcode='42501';
   end if;
   if p_operation_id is null or p_device_id is null or p_action is null

@@ -11,7 +11,7 @@ alter table public.migration_receipts enable row level security;
 revoke all on public.migration_receipts from public,anon,authenticated;
 grant select,insert on public.migration_receipts to vocatech_writer;
 create policy own_migration_receipts on public.migration_receipts to vocatech_writer
-  using(user_id=(select auth.uid())) with check(user_id=(select auth.uid()));
+  using(user_id=(select vocatech_private.writer_uid())) with check(user_id=(select vocatech_private.writer_uid()));
 grant execute on function public.study_delta(bigint,uuid) to vocatech_writer;
 
 -- Use the actual live identifiers, including revision-one book rows which
@@ -19,13 +19,13 @@ grant execute on function public.study_delta(bigint,uuid) to vocatech_writer;
 create function vocatech_private.migration_view(p_device uuid,p_hash text)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare
-  actor constant uuid:=auth.uid();
+  actor constant uuid:=vocatech_private.writer_uid();
   snapshot jsonb;
   receipt jsonb;
   words jsonb;
   quizzes jsonb;
 begin
-  if actor is null or coalesce((auth.jwt()->>'is_anonymous')::boolean,false) then
+  if actor is null then
     raise exception 'Registered account required' using errcode='42501';
   end if;
   select to_jsonb(r)-'user_id' into receipt from public.migration_receipts r
@@ -49,14 +49,14 @@ create function vocatech_private.migrate_local(p_device uuid,p_hash text,p_revis
   p_confirm boolean,p_records jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare
-  actor constant uuid:=auth.uid();
+  actor constant uuid:=vocatech_private.writer_uid();
   rev bigint; fresh boolean; receipt public.migration_receipts%rowtype;
   k text; val jsonb; code text; wid text; target uuid; qid uuid; membership uuid;
   before_word public.user_words%rowtype;
   stamp constant timestamptz:=statement_timestamp();
   actual jsonb;
 begin
-  if actor is null or coalesce((auth.jwt()->>'is_anonymous')::boolean,false) then
+  if actor is null then
     raise exception 'Registered account required' using errcode='42501';
   end if;
   if p_confirm is not true or p_device is null or p_revision is null or p_hash is null
