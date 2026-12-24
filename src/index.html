@@ -30,16 +30,15 @@
             </span>
             <div class="brand-copy">
                 <span class="logo">VocaTech I</span>
-                <span class="tagline">Word Smart I · local-first typing · v1.3</span>
+                <span class="tagline">Word Smart I · Typing practice</span>
             </div>
         </div>
 
         <nav class="tabs" id="main-nav" aria-label="Main views">
             <button type="button" class="tab active" data-view="practice">Practice</button>
             <button type="button" class="tab" data-view="vocabulary">Vocabulary</button>
-            <button type="button" class="tab" data-view="archive">Mastered Archive</button>
             <button type="button" class="tab" data-view="progress">Progress</button>
-            <button type="button" class="tab" data-view="search">Search</button>
+            <button type="button" class="tab" data-view="archive">Archive</button>
             <button type="button" class="tab" data-view="settings">Settings</button>
         </nav>
 
@@ -49,7 +48,6 @@
                 <span class="cmd-trigger-text">Jump to…</span>
                 <kbd class="cmd-trigger-kbd">Ctrl K</kbd>
             </button>
-            <button type="button" id="btn-install-app" class="btn install-btn hidden" title="Install VocaTech I as an app">Install app</button>
             <div class="clock-box" title="Local time">
                 <span id="clock-time" class="clock-time">--:--:-- --</span>
                 <span id="clock-date" class="clock-date">----------</span>
@@ -291,29 +289,6 @@
             </div>
         </section>
 
-        <!-- ===================== SEARCH ===================== -->
-        <section id="view-search" class="view hidden">
-            <div class="view-head">
-                <div class="view-head-copy">
-                    <h2>Search across all quizzes</h2>
-                    <p class="sub">Find words by spelling, meaning, word ID, synonym, antonym or personal note. Combine filters with or without a search term.</p>
-                </div>
-            </div>
-            <div class="card search-card" id="global-search-card">
-                <div class="card-head">
-                    <h3>Find a word anywhere</h3>
-                    <span id="global-search-results-count" class="muted"></span>
-                </div>
-                <div class="search-bar">
-                    <input id="global-search-input" type="search" class="input" placeholder="Search word, meaning, or word ID across all quizzes..." autocomplete="off" spellcheck="false" aria-label="Search word, meaning, or word ID across all quizzes">
-                    <button type="button" id="global-search-clear" class="btn">Clear</button>
-                </div>
-                <div id="global-filters" class="search-filters"></div>
-                <div id="global-search-empty" class="empty-state">Type a search term or choose a filter to see matching words.</div>
-                <div id="global-search-results" class="search-results hidden"></div>
-            </div>
-        </section>
-
         <!-- ===================== SETTINGS ===================== -->
         <section id="view-settings" class="view hidden">
             <div class="view-head">
@@ -326,54 +301,6 @@
                 </div>
             </div>
 
-            <section class="card settings-section" id="account-panel" aria-labelledby="account-title">
-                <h3 id="account-title">Account</h3>
-                <p id="account-state" class="sub small">Guest · Study data stays in this browser.</p>
-                <div id="account-actions" class="settings-row"></div>
-                <form id="account-form" class="hidden" method="post" autocomplete="on">
-                    <h4 id="account-heading"></h4>
-                    <p id="account-help" class="sub small"></p>
-                    <div id="account-fields" class="settings-row"></div>
-                    <div class="settings-row">
-                        <button type="submit" id="account-submit" class="btn primary"></button>
-                        <button type="button" id="account-cancel" class="btn">Cancel</button>
-                    </div>
-                </form>
-                <div id="account-message" role="status" aria-live="polite" class="inline-msg"></div>
-                <div id="sync-panel" hidden>
-                    <div class="settings-row">
-                        <button type="button" class="btn primary" id="sync-now">Sync now</button>
-                        <span id="sync-status" class="sub small" role="status"></span>
-                    </div>
-                    <div id="sync-conflict" hidden>
-                        <pre id="sync-detail" style="white-space:pre-wrap;max-height:14rem;overflow:auto"></pre>
-                        <button type="button" class="btn" id="sync-local">Use this device</button>
-                        <button type="button" class="btn" id="sync-cloud">Use cloud version</button>
-                        <button type="button" class="btn" id="sync-both">Keep both · assign a new local ID</button>
-                    </div>
-                </div>
-            </section>
-            <details class="card settings-section" id="migration-panel">
-                <summary>Move existing study data to the cloud</summary>
-                <p id="migration-detected" class="sub small"></p>
-                <div class="settings-row">
-                    <label class="field"><span>Source</span><select id="migration-source"></select></label>
-                    <input type="file" id="migration-file" class="input hidden" accept=".json,application/json" aria-label="Study backup">
-                    <button type="button" class="btn" id="migration-export">Download source JSON</button>
-                    <button type="button" class="btn primary" id="migration-preview">Validate &amp; preview</button>
-                </div>
-                <p class="sub small">Download a private backup before migrating. Preview checks your account using a fingerprint of the selected data. Study records are uploaded only after confirmation.</p>
-                <div id="migration-result" class="inline-msg" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
-                <details id="migration-review" class="hidden">
-                    <summary>Review cloud values that would change</summary>
-                    <div id="migration-values" class="sub small" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:20rem;overflow:auto"></div>
-                </details>
-                <div class="settings-row">
-                    <button type="button" id="migration-cloud" class="btn hidden">Download cloud backup</button>
-                    <button type="button" id="migration-upload" class="btn primary hidden">Confirm migration</button>
-                    <button type="button" id="migration-report" class="btn hidden">Download verification report</button>
-                </div>
-            </details>
             <details class="card manual-panel" id="manual-panel">
                 <summary>Manual vocabulary management</summary>
             <div class="card" id="quick-add-card">
@@ -496,7 +423,7 @@
 
             <div class="card settings-section" id="settings-data">
                 <h3>Data Management</h3>
-                <p class="sub small">Back up or restore your saved data, or reset your tracked statistics.</p>
+                <p class="sub small">Your data stays in this browser. Export a JSON backup before switching devices or clearing site data.</p>
                 <div class="settings-data-actions">
                     <button type="button" id="settings-export-json" class="btn">Export JSON backup</button>
                     <button type="button" id="settings-import-json" class="btn">Import backup</button>
@@ -530,7 +457,6 @@
                 </div>
                 <div class="app-status-actions">
                     <button type="button" id="settings-install-app" class="btn primary">Install app</button>
-                    <span id="app-offline-badge" class="pill">Local only</span>
                 </div>
             </div>
         </section>
@@ -558,11 +484,6 @@
 
     <script src="book.js"></script>
     <script src="core.js"></script>
-    <script src="auth-config.js"></script>
-    <script src="offline.js"></script>
-    <script src="sync.js"></script>
-    <script src="migration.js"></script>
-    <script src="auth.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

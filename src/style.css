@@ -410,7 +410,6 @@ kbd {
 .tab[data-view="vocabulary"] { --tab-icon: var(--icon-vocabulary); }
 .tab[data-view="archive"] { --tab-icon: var(--icon-archive); }
 .tab[data-view="progress"] { --tab-icon: var(--icon-progress); }
-.tab[data-view="search"] { --tab-icon: var(--icon-search); }
 .tab[data-view="settings"] { --tab-icon: var(--icon-settings); }
 .tab:hover { background-color: var(--surface-alt); color: var(--text); }
 .tab:active { transform: translateY(1px); }
@@ -468,7 +467,6 @@ kbd {
     color: var(--muted);
 }
 
-.install-btn { min-height: 38px; }
 
 .clock-box {
     display: flex;
@@ -1230,7 +1228,6 @@ select { width: auto; min-width: 150px; cursor: pointer; }
 .search-filters { display: flex; flex: 1 1 490px; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .search-filters .field { flex: 1 1 145px; min-width: 0; }
 .search-filters select { min-width: 0; width: 100%; font-size: 0.86rem; }
-#global-filters { margin-top: 12px; }
 .filter-check {
     display: inline-flex;
     align-items: center;
@@ -1361,12 +1358,6 @@ select { width: auto; min-width: 150px; cursor: pointer; }
 .theme-option-title { font-weight: 700; color: var(--text); padding-right: 26px; font-size: 0.9rem; }
 .theme-option-desc { font-size: 0.78rem; color: var(--muted); line-height: 1.4; }
 .settings-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin-top: 10px; }
-#account-panel { overflow-wrap: anywhere; }
-#sync-panel[hidden], #sync-panel [hidden] { display: none !important; }
-#account-form { border-top: 1px solid var(--border-soft); padding-top: 14px; margin-top: 14px; }
-#account-fields .field { flex: 1 1 225px; min-width: 0; }
-#account-panel .settings-row { gap: 10px; }
-#account-panel .settings-row:empty { display: none; }
 .appearance-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
 .text-scale-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .text-scale-label { font-size: 0.8rem; font-weight: 650; color: var(--text-soft); }
@@ -1692,7 +1683,6 @@ body.cmdk-open { overflow: hidden; }
     .header-tools { gap: 6px; }
     .cmd-trigger { padding: 0 9px; }
     .cmd-trigger-kbd { display: none; }
-    .install-btn { padding: 8px 10px; font-size: 0.82rem; }
     .clock-box { padding: 3px 8px; }
 }
 
@@ -1735,7 +1725,6 @@ body.cmdk-open { overflow: hidden; }
     .cmd-trigger { width: 44px; min-width: 44px; height: 44px; padding: 0; justify-content: center; }
     .cmd-trigger-text, .cmd-trigger-kbd { display: none; }
     .cmd-trigger-icon { width: 18px; height: 18px; }
-    .install-btn { min-height: 44px; padding: 7px 11px; font-size: 0.8rem; }
     .clock-box { padding: 3px 8px; }
     .clock-time { font-size: 0.78rem; }
     .clock-date { font-size: 0.62rem; }
@@ -1752,7 +1741,7 @@ body.cmdk-open { overflow: hidden; }
         width: auto;
         margin: 0;
         display: grid;
-        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-columns: repeat(5, minmax(0, 1fr));
         gap: 0;
         padding: 5px calc(4px + env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left));
         background-color: var(--surface);
@@ -1769,7 +1758,7 @@ body.cmdk-open { overflow: hidden; }
         border-radius: 12px;
         background: transparent;
         color: var(--muted);
-        font-size: clamp(0.57rem, 2.35vw, 0.67rem);
+        font-size: clamp(0.625rem, 2.75vw, 0.75rem);
         font-weight: 650;
         line-height: 1.1;
         text-align: center;
@@ -1976,7 +1965,6 @@ body.cmdk-open { overflow: hidden; }
     .clock-box { padding: 5px 7px; }
     .logo-mark { width: 32px; height: 32px; }
     .logo { font-size: 1rem; }
-    .install-btn { padding: 7px 9px; font-size: 0.76rem; }
 
     .practice-controls { gap: 7px; }
     .review-btn, #btn-practice-review, #btn-practice-pause { min-width: 0; }
@@ -2006,7 +1994,6 @@ body.cmdk-open { overflow: hidden; }
     .logo { font-size: 0.94rem; }
     .header-tools { gap: 4px; }
     .cal-count { display: none; }
-    .tab { font-size: 0.55rem; }
     .stat-inline strong { font-size: 0.88rem; }
 }
 
