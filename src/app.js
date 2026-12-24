@@ -14,6 +14,8 @@
   var VIEWS = ['practice', 'vocabulary', 'progress', 'archive', 'settings'];
 
   var state = null;
+  var lastStoredRaw = null;
+  var pausedPreviewTimer = null;
   var protectStoredData = false;
   var session = null;
   var masteryModal = null;
@@ -82,7 +84,7 @@
     try {
       var parsed = JSON.parse(raw);
       var res = core.validateAndNormalizeImport(parsed, null);
-      if (res.ok) { return res.state; }
+      if (res.ok) { lastStoredRaw = raw; return res.state; }
       throw new Error(res.error);
     } catch (e2) {
       protectStoredData = true;
@@ -99,12 +101,350 @@
     $('retry-save').classList.toggle('hidden', !(unsaved || uiUnsaved));
   }
 
+  function parseStoredState(raw) {
+    if (typeof raw !== 'string' || !raw) { return null; }
+    try {
+      var res = core.validateAndNormalizeImport(JSON.parse(raw), null);
+      return res.ok ? res.state : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isPlainObject(value) {
+    return !!value && typeof value === 'object' && Object.prototype.toString.call(value) === '[object Object]';
+  }
+
+  function ownKey(obj, key) {
+    return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
+  // Deep equality for JSON-shaped saved state. Used to detect which sections
+  // changed between tabs without rebuilding unrelated views.
+  function sameValue(a, b) {
+    if (a === b) { return true; }
+    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') { return false; }
+    var aArray = Array.isArray(a), bArray = Array.isArray(b);
+    if (aArray !== bArray) { return false; }
+    var i;
+    if (aArray) {
+      if (a.length !== b.length) { return false; }
+      for (i = 0; i < a.length; i++) {
+        if (!sameValue(a[i], b[i])) { return false; }
+      }
+      return true;
+    }
+    var aKeys = Object.keys(a), bKeys = Object.keys(b);
+    if (aKeys.length !== bKeys.length) { return false; }
+    for (i = 0; i < aKeys.length; i++) {
+      var key = aKeys[i];
+      if (!ownKey(b, key) || !sameValue(a[key], b[key])) { return false; }
+    }
+    return true;
+  }
+
+  function cloneValue(value) {
+    if (value === null || typeof value !== 'object') { return value; }
+    var i, out;
+    if (Array.isArray(value)) {
+      out = [];
+      for (i = 0; i < value.length; i++) { out.push(cloneValue(value[i])); }
+      return out;
+    }
+    out = {};
+    var keys = Object.keys(value);
+    for (i = 0; i < keys.length; i++) { out[keys[i]] = cloneValue(value[keys[i]]); }
+    return out;
+  }
+
+  // Three-way merge of our local changes with a newer save from another tab.
+  // Each side is compared with the shared baseline: unchanged side takes the
+  // other side, settings objects merge recursively, and unresolved conflicts
+  // prefer this tab's action. Word/history lists merge by record ID.
+  function mergeValue(base, local, remote) {
+    if (sameValue(local, base)) { return cloneValue(remote); }
+    if (sameValue(remote, base)) { return cloneValue(local); }
+    if (isPlainObject(local) && isPlainObject(remote)) { return mergePlain(base, local, remote); }
+    return cloneValue(local);
+  }
+
+  function mergePlain(base, local, remote) {
+    if (sameValue(local, base)) { return cloneValue(remote); }
+    if (sameValue(remote, base)) { return cloneValue(local); }
+    if (!isPlainObject(local) || !isPlainObject(remote)) { return cloneValue(local); }
+    var b = isPlainObject(base) ? base : {};
+    var keys = [], seen = {};
+    function addKeys(obj) {
+      Object.keys(obj).forEach(function (key) {
+        if (!seen[key]) { seen[key] = true; keys.push(key); }
+      });
+    }
+    addKeys(b);
+    addKeys(local);
+    addKeys(remote);
+    var out = {};
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i];
+      var hasLocal = ownKey(local, key), hasRemote = ownKey(remote, key);
+      var merged = mergeValue(ownKey(b, key) ? b[key] : undefined,
+        hasLocal ? local[key] : undefined,
+        hasRemote ? remote[key] : undefined);
+      if (merged !== undefined) { out[key] = merged; }
+    }
+    return out;
+  }
+
+  function indexById(list) {
+    var map = {};
+    if (!Array.isArray(list)) { return map; }
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (item && item.id) { map[item.id] = item; }
+    }
+    return map;
+  }
+
+  function orderedIds(base, local, remote) {
+    var order = [], seen = {};
+    function add(list) {
+      if (!Array.isArray(list)) { return; }
+      for (var i = 0; i < list.length; i++) {
+        var id = list[i] && list[i].id;
+        if (id && !seen[id]) { seen[id] = true; order.push(id); }
+      }
+    }
+    add(local);
+    add(remote);
+    add(base);
+    return order;
+  }
+
+  function mergeWordList(base, local, remote) {
+    if (sameValue(local, base)) { return cloneValue(remote); }
+    if (sameValue(remote, base)) { return cloneValue(local); }
+    if (!Array.isArray(local) || !Array.isArray(remote)) { return cloneValue(local); }
+    var bMap = indexById(base), lMap = indexById(local), rMap = indexById(remote);
+    var ids = orderedIds(base, local, remote), out = [];
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      var hasBase = ownKey(bMap, id), hasLocal = ownKey(lMap, id), hasRemote = ownKey(rMap, id);
+      var merged;
+      if (!hasBase && hasLocal && hasRemote && !sameValue(lMap[id], rMap[id])) {
+        merged = cloneValue(lMap[id]);
+      } else {
+        merged = mergeValue(hasBase ? bMap[id] : undefined,
+          hasLocal ? lMap[id] : undefined, hasRemote ? rMap[id] : undefined);
+      }
+      if (merged !== undefined) { out.push(merged); }
+    }
+    return out;
+  }
+
+  function mergeQuizzes(base, local, remote) {
+    if (sameValue(local, base)) { return cloneValue(remote); }
+    if (sameValue(remote, base)) { return cloneValue(local); }
+    if (!isPlainObject(local) || !isPlainObject(remote)) { return cloneValue(local); }
+    var b = isPlainObject(base) ? base : {};
+    var keys = [], seen = {};
+    function addKeys(obj) {
+      Object.keys(obj).forEach(function (key) {
+        if (!seen[key]) { seen[key] = true; keys.push(key); }
+      });
+    }
+    addKeys(b);
+    addKeys(local);
+    addKeys(remote);
+    var out = {};
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i];
+      var hasLocal = ownKey(local, key), hasRemote = ownKey(remote, key);
+      var lv = hasLocal ? local[key] : undefined;
+      var rv = hasRemote ? remote[key] : undefined;
+      var bv = ownKey(b, key) ? b[key] : undefined;
+      var merged = (Array.isArray(lv) || lv === undefined) && (Array.isArray(rv) || rv === undefined)
+        ? mergeWordList(bv, lv, rv) : mergeValue(bv, lv, rv);
+      if (merged !== undefined) { out[key] = merged; }
+    }
+    return out;
+  }
+
+  function mergeHistory(base, local, remote) {
+    if (sameValue(local, base)) { return cloneValue(remote); }
+    if (sameValue(remote, base)) { return cloneValue(local); }
+    if (!Array.isArray(local) || !Array.isArray(remote)) { return cloneValue(local); }
+    var bMap = indexById(base), lMap = indexById(local), rMap = indexById(remote);
+    var ids = orderedIds(base, local, remote), out = [];
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      var hasBase = ownKey(bMap, id), hasLocal = ownKey(lMap, id), hasRemote = ownKey(rMap, id);
+      var merged;
+      if (!hasBase && hasLocal && hasRemote && !sameValue(lMap[id], rMap[id])) {
+        merged = cloneValue(lMap[id]);
+      } else {
+        merged = mergeValue(hasBase ? bMap[id] : undefined,
+          hasLocal ? lMap[id] : undefined, hasRemote ? rMap[id] : undefined);
+      }
+      if (merged !== undefined) { out.push(merged); }
+    }
+    return out;
+  }
+
+  function mergeMissed(base, local, remote) {
+    if (sameValue(local, base)) { return cloneValue(remote); }
+    if (sameValue(remote, base)) { return cloneValue(local); }
+    if (!isPlainObject(local) || !isPlainObject(remote)) { return cloneValue(local); }
+    var out = mergePlain(base, local, remote);
+    var keys = Object.keys(out);
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i];
+      if (!ownKey(local, key) || !ownKey(remote, key) ||
+          !isPlainObject(local[key]) || !isPlainObject(remote[key]) ||
+          !isPlainObject(out[key])) { continue; }
+      var localCount = local[key].count, remoteCount = remote[key].count;
+      if (typeof localCount !== 'number' || typeof remoteCount !== 'number') { continue; }
+      var baseEntry = isPlainObject(base) && isPlainObject(base[key]) ? base[key] : {};
+      var baseCount = typeof baseEntry.count === 'number' ? baseEntry.count : 0;
+      if (localCount !== baseCount && remoteCount !== baseCount) {
+        out[key].count = baseCount + Math.max(0, localCount - baseCount) + Math.max(0, remoteCount - baseCount);
+      }
+    }
+    return out;
+  }
+
+  function mergeStates(base, local, remote) {
+    if (!isPlainObject(local) || !isPlainObject(remote)) {
+      return cloneValue(local);
+    }
+    if (base === null || base === undefined) { base = {}; }
+    if (!isPlainObject(base)) { return cloneValue(local); }
+    if (sameValue(local, base)) { return cloneValue(remote); }
+    if (sameValue(remote, base)) { return cloneValue(local); }
+    var keys = [], seen = {};
+    function addKeys(obj) {
+      Object.keys(obj).forEach(function (key) {
+        if (!seen[key]) { seen[key] = true; keys.push(key); }
+      });
+    }
+    addKeys(base);
+    addKeys(local);
+    addKeys(remote);
+    var out = {};
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i];
+      var hasLocal = ownKey(local, key), hasRemote = ownKey(remote, key);
+      var lv = hasLocal ? local[key] : undefined;
+      var rv = hasRemote ? remote[key] : undefined;
+      var bv = ownKey(base, key) ? base[key] : undefined;
+      var merged;
+      if (key === 'quizzes') { merged = mergeQuizzes(bv, lv, rv); }
+      else if (key === 'history') { merged = mergeHistory(bv, lv, rv); }
+      else if (key === 'missed') { merged = mergeMissed(bv, lv, rv); }
+      else { merged = mergeValue(bv, lv, rv); }
+      if (merged !== undefined || hasLocal || hasRemote) { out[key] = merged; }
+    }
+    return out;
+  }
+
+  function quizOptionSnapshot(snapshotState) {
+    return core.getQuizIds(snapshotState).map(function (id) {
+      return id + '\t' + core.displayQuizLabel(id, snapshotState);
+    });
+  }
+
+  function schedulePracticePreviewRefresh() {
+    if (pausedPreviewTimer) { clearTimeout(pausedPreviewTimer); }
+    pausedPreviewTimer = setTimeout(function () {
+      pausedPreviewTimer = null;
+      if (state && !session && currentView === 'practice') { renderPracticeIdleMessage(); }
+    }, 220);
+  }
+
+  function syncUiAfterExternalChange(previousState) {
+    if (!state || !state.settings) { return; }
+    var previous = previousState || state;
+    var prevSettings = previous.settings || {};
+    var nextSettings = state.settings || {};
+    applyTheme();
+    var quizOptionsChanged = !sameValue(quizOptionSnapshot(previous), quizOptionSnapshot(state));
+    if (quizOptionsChanged) {
+      populateQuizSelects();
+      populateSearchFilters('vocab');
+      populateSearchFilters('archive');
+    }
+    var quizzesChanged = !sameValue(previous.quizzes, state.quizzes);
+    var progressChanged = !sameValue(previous.history, state.history) ||
+      !sameValue(previous.missed, state.missed);
+    var settingsChanged = !sameValue(prevSettings, nextSettings);
+    var pausedChanged = !sameValue(previous.pausedSession, state.pausedSession);
+    if (quizzesChanged || quizOptionsChanged) {
+      renderVocabulary();
+      renderArchive();
+      renderProgress();
+    } else if (progressChanged) {
+      renderProgress();
+    }
+    if (settingsChanged) { renderSettings(); }
+    if (!session) {
+      if (currentView === 'practice' && (pausedChanged || settingsChanged)) {
+        schedulePracticePreviewRefresh();
+      }
+    } else {
+      syncPracticeControls();
+      updatePracticeStats();
+    }
+  }
+
+  function onStorageSync(event) {
+    if (!state || protectStoredData || !event) { return; }
+    if (event.key === UI_PREF_KEY) {
+      loadUiPrefs();
+      applyTextScale();
+      return;
+    }
+    if (event.key === RECOVERY_KEY) {
+      if (currentView === 'settings') { renderRecovery(); }
+      return;
+    }
+    if (event.key !== STORAGE_KEY || event.newValue === null) { return; }
+    if (unsaved || event.newValue === lastStoredRaw) { return; }
+    var remote = parseStoredState(event.newValue);
+    if (!remote) { return; }
+    var previous = state;
+    state = remote;
+    lastStoredRaw = event.newValue;
+    syncUiAfterExternalChange(previous);
+  }
+
   function saveState() {
     if (protectStoredData) { return; }
     try {
-      studyStorage().setItem(STORAGE_KEY, JSON.stringify(state));
+      var store = studyStorage();
+      var currentRaw = store.getItem(STORAGE_KEY);
+      var previousState = null;
+      if (currentRaw !== null && currentRaw !== lastStoredRaw) {
+        var remote = parseStoredState(currentRaw);
+        if (!remote) {
+          unsaved = true;
+          showStorageWarning('Not saved. Another tab changed saved data and it could not be read. Export a JSON backup before reloading.');
+          updateLocalStatus();
+          return;
+        }
+        var base = lastStoredRaw === null ? null : parseStoredState(lastStoredRaw);
+        previousState = cloneValue(state);
+        state = mergeStates(base, state, remote);
+      }
+      var serialized = JSON.stringify(state);
+      store.setItem(STORAGE_KEY, serialized);
+      lastStoredRaw = serialized;
       unsaved = false;
       showStorageWarning('');
+      if (previousState) {
+        (function (before) {
+          setTimeout(function () {
+            if (state) { syncUiAfterExternalChange(before); }
+          }, 0);
+        }(previousState));
+      }
     } catch (e) {
       unsaved = true;
       showStorageWarning('Not saved. Export JSON now or retry in Settings → Install & offline before leaving. (' + (e && e.message ? e.message : 'storage error') + ')');
@@ -320,8 +660,14 @@
   // ---------- Quiz selects ----------
   function populateQuizSelects() {
     var ids = core.getQuizIds(state);
+    var fields = ['practice-quiz-select', 'vocab-quiz-select', 'entry-category', 'settings-quiz-select'];
+    var previous = {};
+    var i, el;
+    for (i = 0; i < fields.length; i++) {
+      el = $(fields[i]);
+      if (el) { previous[fields[i]] = el.value; }
+    }
     var html = '';
-    var i;
     for (i = 0; i < ids.length; i++) {
       html += '<option value="' + esc(ids[i]) + '">' + esc(displayQuizLabel(ids[i])) + '</option>';
     }
@@ -329,6 +675,13 @@
     $('vocab-quiz-select').innerHTML = html;
     $('entry-category').innerHTML = html;
     if ($('settings-quiz-select')) { $('settings-quiz-select').innerHTML = html; }
+    var fallback = ids.indexOf(state.settings.currentQuiz) >= 0 ? state.settings.currentQuiz : ids[0];
+    for (i = 0; i < fields.length; i++) {
+      el = $(fields[i]);
+      if (!el) { continue; }
+      var old = previous[fields[i]];
+      el.value = old && ids.indexOf(old) >= 0 ? old : fallback;
+    }
   }
 
   function syncQuizSelects(quizId) {
@@ -1103,6 +1456,12 @@
       return '<label class="field"><span>' + label + '</span><select id="' + prefix +
         '-filter-' + key + '">' + choices + '</select></label>';
     }
+    var keys = ['quiz', 'part', 'mastery'];
+    var previous = {};
+    keys.forEach(function (key) {
+      var el = $(prefix + '-filter-' + key);
+      if (el) { previous[key] = el.value; }
+    });
     var quizzes = option('', 'All quizzes') + core.getQuizIds(state).map(function (id) {
       return option(id, displayQuizLabel(id));
     }).join('');
@@ -1114,6 +1473,15 @@
       option('archived', 'Mastered (3/3)');
     $(prefix + '-filters').innerHTML = filter('quiz', 'Quiz', quizzes) +
       filter('part', 'Part of speech', parts) + filter('mastery', 'Mastery', mastery);
+    keys.forEach(function (key) {
+      var el = $(prefix + '-filter-' + key);
+      if (!el) { return; }
+      var old = previous[key];
+      var exists = old !== undefined && Array.prototype.some.call(el.options, function (opt) {
+        return opt.value === old;
+      });
+      el.value = exists ? old : '';
+    });
   }
 
   function readSearchControls(prefix) {
@@ -2088,6 +2456,7 @@
       if (point !== null) { store.setItem(RECOVERY_KEY, point); }
       try {
         store.setItem(STORAGE_KEY, next);
+        lastStoredRaw = next;
       } catch (err) {
         if (before === null) { store.removeItem(RECOVERY_KEY); }
         else { store.setItem(RECOVERY_KEY, before); }
@@ -3279,6 +3648,7 @@
     if (initialChanged) { saveState(); }
     window.addEventListener('online', updateLocalStatus);
     window.addEventListener('offline', updateLocalStatus);
+    window.addEventListener('storage', onStorageSync);
     window.addEventListener('beforeunload', function (event) {
       if (unsaved) { event.preventDefault(); event.returnValue = ''; }
     });

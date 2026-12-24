@@ -304,6 +304,95 @@ async function features(width) {
   console.log('PASS:',width,'navigation, categories, deletion, themes, scoring, retry, mastery, search, DOCX and backup recovery');
 }
 
+async function crossTab() {
+  const context = await browser.newContext({viewport:{width:1200,height:844}});
+  async function open(stale) {
+    const p = await context.newPage();
+    p.setDefaultTimeout(8000);
+    p.on('pageerror', e => errors.push(e.name));
+    if (stale) {
+      // Simulate a suspended tab that missed storage events and still holds
+      // the older in-memory state when the user acts in it.
+      await p.addInitScript(() => {
+        const add = window.addEventListener;
+        window.addEventListener = function (type, fn, opts) {
+          if (type === 'storage') { return; }
+          return add.call(this, type, fn, opts);
+        };
+      });
+    }
+    await p.goto(origin);
+    await p.waitForSelector('.reader-row');
+    return p;
+  }
+  try {
+    const a = await open(false);
+    const stale = await open(true);
+    const live = await open(false);
+    await live.click('[data-view="practice"]');
+    await a.click('[data-view="practice"]');
+    await a.selectOption('#practice-mode-select', 'word-sentence');
+    await a.click('#btn-practice-start');
+    const target = await a.textContent('#prompt-text');
+    assert.match(target, /^abash /);
+    const partial = target.slice(0, 2);
+    await a.fill('#practice-input', 'x');
+    await a.waitForTimeout(30);
+    await a.fill('#practice-input', partial);
+    await a.waitForTimeout(30);
+    await a.click('#btn-practice-pause');
+    const savedA = await state(a);
+    assert.equal(savedA.pausedSession.itemPrevInput, partial);
+    assert.equal(Object.keys(savedA.missed).length, 1);
+    await live.waitForSelector('#practice-paused-banner:not(.hidden)');
+
+    // A stale tab changing a theme must not overwrite newer paused practice,
+    // missed words or settings from another tab.
+    await stale.click('[data-view="settings"]');
+    await stale.click('[data-theme-option="dark"]');
+    await stale.waitForTimeout(120);
+    const merged = await state(stale);
+    assert.equal(merged.settings.theme, 'dark');
+    assert.equal(merged.pausedSession.itemPrevInput, partial);
+    assert.equal(Object.keys(merged.missed).length, 1);
+
+    // The first tab refreshes its theme from storage while preserving its
+    // paused session, then resumes the partial input normally.
+    await a.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'dark');
+    assert.ok(await a.isVisible('#practice-paused-banner'));
+    assert.equal(await a.isDisabled('#practice-input'), true);
+    await live.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'dark');
+    await a.click('#btn-practice-resume');
+    assert.equal(await a.inputValue('#practice-input'), partial);
+    await a.fill('#practice-input', target);
+    for (let guard = 0; guard < 20 && (await state(a)).history.length === 0; guard++) {
+      await a.fill('#practice-input', await a.textContent('#prompt-text'));
+    }
+    await a.waitForTimeout(120);
+    const finished = await state(a);
+    assert.equal(finished.settings.theme, 'dark');
+    assert.equal(finished.history.length, 1);
+    assert.equal(finished.pausedSession, null);
+    assert.equal(Object.keys(finished.missed).length, 1);
+    await live.waitForSelector('#practice-paused-banner', {state:'hidden'});
+    assert.equal((await state(live)).history.length, 1);
+
+    // A second stale action merges again: it keeps its new theme but adopts
+    // the completed session and the cleared stale paused snapshot.
+    await stale.click('[data-theme-option="light"]');
+    await stale.waitForTimeout(120);
+    const finalState = await state(stale);
+    assert.equal(finalState.settings.theme, 'light');
+    assert.equal(finalState.history.length, 1);
+    assert.equal(finalState.pausedSession, null);
+    assert.equal(Object.keys(finalState.missed).length, 1);
+    await a.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light');
+    console.log('PASS: cross-tab merge and storage refresh preserve paused input, missed words and themes');
+  } finally {
+    await context.close();
+  }
+}
+
 async function modes() {
   const p = await page();
   await p.goto(origin+'/?view=practice');
@@ -358,6 +447,7 @@ function server(args) {
     console.log('PASS: reader assertions',passed);
     await reader.context().close();
     await storage();
+    await crossTab();
     await modes();
     for (const width of [1440,390]) await features(width);
     assert.deepEqual(errors,[]);
