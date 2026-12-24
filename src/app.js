@@ -6,56 +6,9 @@
   var STORAGE_KEY = 'vocatech_data_v2';
   var RECOVERY_KEY = 'vocatech_restore_v2';
   var UI_PREF_KEY = 'vocatech_ui_v1';
-  var accountStore, learnerLabel = 'this browser’s guest workspace';
   var unsaved = false, uiUnsaved = false;
-  var cloud, savedSync;
-  var migrating = false;
-  function studyStorage() { return accountStore || window.localStorage; }
-  // The shared edition is read-only. Account caches reference untouched book
-  // members by quiz and original position, keeping edits and progress private.
-  var bookDefaults;
-  function bookRecord(item) {
-    // Imported objects can have a different property order. Compare flat
-    // book fields and their arrays without dropping any personal details.
-    return JSON.stringify(item, Object.keys(item).sort());
-  }
-  function encodeStudy(data, pristine, metadata) {
-    if (!accountStore) { return JSON.stringify(data); }
-    var quizzes = {};
-    Object.keys(data.quizzes).forEach(function (id) {
-      var defaults = bookDefaults[id] || [];
-      var entries = data.quizzes[id].map(function (item) {
-        var original = defaults[item.bookNumber - 1];
-        return original && bookRecord(item) === original ? item.bookNumber : item;
-      });
-      if (!bookDefaults[id] || entries.length !== defaults.length || !entries.every(function (n, i) { return n === i + 1; })) {
-        quizzes[id] = entries;
-      }
-    });
-    return JSON.stringify(Object.assign({}, data, {
-      quizzes: quizzes, sharedEdition: 2,
-      sync: metadata || (cloud && cloud.meta) || savedSync,
-      pendingChange: pristine ? undefined : { id: crypto.randomUUID(), savedAt: Date.now() }
-    }));
-  }
-  function decodeStudy(raw) {
-    var data = JSON.parse(raw);
-    if (accountStore && data.sharedEdition === 2) {
-      Object.keys(bookDefaults).forEach(function (id) {
-        var defaults = bookDefaults[id];
-        var entries = data.quizzes[id] || defaults.map(function (_, i) { return i + 1; });
-        data.quizzes[id] = entries.map(function (entry) {
-          return typeof entry === 'number' ? JSON.parse(defaults[entry - 1]) : entry;
-        });
-      });
-      delete data.sharedEdition;
-      savedSync = data.sync;
-      if (savedSync && data.pendingChange) savedSync.dirty = true;
-      delete data.sync;
-      delete data.pendingChange;
-    }
-    return data;
-  }
+  // Access inside callers' try blocks: browsers can block the getter.
+  function studyStorage() { return window.localStorage; }
   var TEXT_SCALES = [0.92, 1, 1.08, 1.16];
   var THEME_COLORS = { light: '#ffffff', dark: '#0b1220', sepia: '#fffaf0' };
   var VIEW_TITLES = {
@@ -134,7 +87,7 @@
     }
     if (raw === null) { return null; }
     try {
-      var parsed = decodeStudy(raw);
+      var parsed = JSON.parse(raw);
       var res = core.validateAndNormalizeImport(parsed, null);
       if (res.ok) { return res.state; }
       throw new Error(res.error);
@@ -146,25 +99,17 @@
   }
 
   function updateLocalStatus() {
-    var info = accountStore && accountStore.status();
-    var text = navigator.onLine ? 'Online' : 'Offline';
     $('offline-notice').classList.toggle('hidden', navigator.onLine);
-    if (protectStoredData || unsaved) { text += ' · Changes in memory only. Export a backup before leaving.'; }
-    else if (info && info.pending) { text += ' · Saved locally · Changes pending. See Account for sync status.'; }
-    else { text += ' · Local study only'; }
-    if (info && info.recovered) { text += ' Recovered the last pending copy from this browser.'; }
-    if (info && info.degraded) { text += ' IndexedDB unavailable. Secondary copy may be out of date.'; }
+    var text = protectStoredData || unsaved ? 'Changes in memory only. Export a backup before leaving.' : '';
     if (uiUnsaved) { text += ' Text size could not be saved.'; }
     if ($('local-save-status').textContent !== text) $('local-save-status').textContent = text;
-    $('retry-save').classList.toggle('hidden', !(unsaved || uiUnsaved || (info && info.degraded && info.pending)));
+    $('retry-save').classList.toggle('hidden', !(unsaved || uiUnsaved));
   }
 
-  function saveState(pristine) {
+  function saveState() {
     if (protectStoredData) { return; }
-    if (cloud) cloud.edited();
     try {
-      studyStorage().setItem(STORAGE_KEY, encodeStudy(state, pristine === true));
-      if (cloud) cloud.localSaved();
+      studyStorage().setItem(STORAGE_KEY, JSON.stringify(state));
       unsaved = false;
       showStorageWarning('');
     } catch (e) {
@@ -1823,7 +1768,6 @@
       toast(res.message, 'error');
       return;
     }
-    if (cloud) cloud.meta.epochs[wordId]=(cloud.meta.epochs[wordId] || 0)+1;
     saveState();
     renderAll();
     toast('Restored ' + res.item.id + ' — ' + res.item.word + ' to ' + displayQuizLabel(res.quizId) + '. Mastery passes reset to 0/3.', 'success');
@@ -1843,7 +1787,6 @@
     closeWordMenus();
     var html = '<div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">' +
       '<h2 id="delete-title">Permanently delete this word?</h2>' +
-      (cloud && cloud.meta.enabled ? '<p>This deletion will sync to your other devices.</p>' : '') +
       '<div class="modal-meta">' + esc(item.id) + ' · ' + esc(displayQuizLabel(quizId)) + '</div>' +
       '<div class="delete-target-word" id="delete-target-word">' + esc(item.word) + '</div>' +
       '<p class="confirm-warning" id="delete-warning">You are about to permanently delete <strong>' + esc(item.word) + '</strong> (' + esc(item.id) + '). Its meaning, example, mastery progress, archived status, and missed-word record will be removed from saved storage. <strong>This cannot be undone.</strong></p>' +
@@ -1874,10 +1817,6 @@
     if (state.pausedSession) {
       state.pausedSession = core.normalizePausedSession(state.pausedSession, state);
     }
-    if (cloud) {
-      cloud.meta.deleted[wordId]=true;
-      cloud.reserve(state);
-    }
     saveState();
     closeModal();
     renderAll();
@@ -1894,7 +1833,6 @@
     editModal = null;
     var html = '<div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="clear-title">' +
       '<h2 id="clear-title">Clear All Stats?</h2>' +
-      (cloud && cloud.meta.enabled ? '<p>This reset applies to your entire account, including other devices.</p>' : '') +
       '<div class="confirm-warning" id="clear-stats-summary">' +
         '<p>This will permanently reset all tracked statistics:</p>' +
         '<ul class="confirm-list">' +
@@ -1921,7 +1859,6 @@
     session = null;
     releaseWakeLock();
     var res = core.clearStats(state);
-    if (cloud && cloud.meta.enabled) cloud.meta.clear=crypto.randomUUID();
     selectedDate = '';
     saveState();
     closeModal();
@@ -2136,8 +2073,7 @@
       'The unreadable original will be kept for download in place of the previous restore point.' :
       'Your current data will become the new local restore point, replacing any previous one.';
     var question = restoring ? 'Restore this local copy?' : 'Import this backup?';
-    if (cloud && cloud.meta.enabled) question += ' Vocabulary changes, including removals, will sync to your other devices. Completed cloud sessions are retained.';
-    if (!window.confirm(res.meta.summary + '\n\n' + note + '\n\nThis will replace your current data in ' + learnerLabel + '. ' + question)) {
+    if (!window.confirm(res.meta.summary + '\n\n' + note + '\n\nThis will replace your current data in this browser. ' + question)) {
       setImportMsg(target, action + ' cancelled. Your current data was not changed.', '');
       return;
     }
@@ -2145,7 +2081,7 @@
       var store = studyStorage();
       var before = store.getItem(RECOVERY_KEY);
       var point = protectStoredData ? store.getItem(STORAGE_KEY) : JSON.stringify(core.exportBackupObject(state));
-      var next = encodeStudy(res.state);
+      var next = JSON.stringify(res.state);
       if (point !== null) { store.setItem(RECOVERY_KEY, point); }
       try {
         store.setItem(STORAGE_KEY, next);
@@ -2163,7 +2099,6 @@
     releaseWakeLock();
     closeModal();
     state = res.state;
-    if (cloud) { cloud.reserve(state); cloud.edited(); cloud.localSaved(); }
     populateQuizSelects();
     ["global","archive"].forEach(function(prefix){if($(prefix+"-filters"))populateSearchFilters(prefix);});
     protectStoredData = false;
@@ -2559,7 +2494,7 @@
     var status = $('app-status-text');
     if (status) {
       if (standalone) {
-        status.textContent = 'VocaTech I is installed. Study works offline. Sign-in and account changes need a connection.';
+        status.textContent = 'VocaTech I is installed. Study works offline.';
       } else if (canPrompt) {
         status.textContent = 'Install VocaTech I for a full-screen app experience with its own icon. It opens instantly and works offline — your data remains on this device.';
       } else if (ios) {
@@ -3334,22 +3269,7 @@
     });
   }
 
-  function initApp(accountId, store, email) {
-    if (accountId) {
-      if (!store) { throw new Error('Account storage is locked'); }
-      accountStore = store;
-      learnerLabel = email;
-      var shared = core.createDefaultState();
-      core.installBook(shared);
-      core.fillQuickQuiz1StarterFields(shared);
-      bookDefaults = {};
-      Object.keys(shared.quizzes).forEach(function (id) {
-        bookDefaults[id] = shared.quizzes[id].map(bookRecord);
-      });
-      STORAGE_KEY = 'vocatech_account_v1:' + accountId;
-      RECOVERY_KEY = 'vocatech_restore_v2:' + accountId;
-      UI_PREF_KEY = 'vocatech_ui_v1:' + accountId;
-    }
+  function initApp() {
     ensureHeadAssets();
     loadUiPrefs();
     applyTextScale();
@@ -3358,7 +3278,7 @@
     if (!state) { state = core.createDefaultState(); }
     var initialChanged = core.installBook(state);
     if (core.fillQuickQuiz1StarterFields(state)) { initialChanged = true; }
-    if (initialChanged && !fresh && !accountId && !protectStoredData) {
+    if (initialChanged && !fresh && !protectStoredData) {
       try {
         var original = studyStorage().getItem(STORAGE_KEY);
         var previous = studyStorage().getItem('vocatech_before_upgrade_v2');
@@ -3371,17 +3291,15 @@
         showStorageWarning('Could not save a separate upgrade copy. Changes are in memory only. Export JSON in Settings and confirm an import to replace the saved data.');
       }
     }
-    if (initialChanged) { saveState(fresh); }
+    if (initialChanged) { saveState(); }
     window.addEventListener('online', updateLocalStatus);
     window.addEventListener('offline', updateLocalStatus);
-    window.addEventListener('vocatech-storage', updateLocalStatus);
     window.addEventListener('beforeunload', function (event) {
       if (unsaved) { event.preventDefault(); event.returnValue = ''; }
     });
     $('retry-save').onclick = function () {
       if (unsaved) saveState();
       if (uiUnsaved) saveUiPrefs();
-      if (accountStore) accountStore.retry();
     };
     updateLocalStatus();
     populateQuizSelects();
@@ -3404,48 +3322,11 @@
     if (currentView !== 'progress') renderProgress();
     if (currentView !== 'settings') renderSettings();
     if (currentView !== 'practice') renderPracticeIdleMessage();
-    if (accountId && !protectStoredData) {
-      cloud = window.VocaSync.start({
-        owner:accountId, rpc:store.rpc, defaults:shared, saved:savedSync,
-        device:store.getItem('vocatech_migration_device_v1:'+accountId),
-        read:function () { return state; },
-        blocked:function () {
-          return migrating || unsaved || protectStoredData || !!(session && !session.completed) ||
-            !!$('modal-root').innerHTML || !!bulkPreview;
-        },
-        persist:function (next, metadata, pending) {
-          try { store.setItem(STORAGE_KEY, encodeStudy(next,!pending,metadata)); }
-          catch (e) {
-            unsaved=true;
-            showStorageWarning('Sync paused. Could not save this checkpoint. Export JSON and retry. '+e.message);
-            updateLocalStatus();
-            return false;
-          }
-          if (state!==next) {
-            state=next;
-            populateQuizSelects();
-            ['global','archive','vocab'].forEach(function(prefix){if($(prefix+'-filters'))populateSearchFilters(prefix);});
-            applyTheme();
-            renderAll();
-          }
-          updateLocalStatus();
-          return true;
-        }
-      });
-    }
-    window.VocaMigration.start({
-      owner:accountId,email:email,store:store,cloud:cloud,defaults:shared,
-      read:function () { return state; },download:downloadBlob,
-      lock:function (active) { migrating=active; }
-    });
   }
 
-  function start() {
-    window.VocaAuth.start(initApp);
-  }
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', start);
+    document.addEventListener('DOMContentLoaded', initApp);
   } else {
-    start();
+    initApp();
   }
 }());

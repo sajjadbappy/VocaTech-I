@@ -54,7 +54,9 @@ credentials.json
 *.sqlite-wal
 *.sqlite-shm
 
-# dist/ is the existing versioned standalone app. Pages output is disposable.
+# Local builds and independent checkout (never stage from the parent).
+/dist/
+/VocaTech-I/
 node_modules/
 /pages-dist/
 coverage/

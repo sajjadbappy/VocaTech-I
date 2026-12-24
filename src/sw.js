@@ -1,8 +1,8 @@
 /* VocaTech I offline app shell service worker. */
-var CACHE_NAME = 'vocatech-i-shell-v12';
-var ENTRY = './VocaTech I.html';
+var CACHE_NAME = 'vocatech-i-shell-v13';
+var ENTRY = './';
 var ENTRY_INTEGRITY = '';
-var SHELL_FILES = [ENTRY, './auth-sdk.js', './manifest.webmanifest', './icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
+var SHELL_FILES = [ENTRY, './manifest.webmanifest', './icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 var rootUrl = new URL('./', self.location.href).href;
 var shellUrls = SHELL_FILES.map(function (file) { return new URL(file, self.location.href).href; });
 
@@ -46,7 +46,8 @@ self.addEventListener('fetch', function (event) {
   if (url.search && !/^\?view=(practice|vocabulary|archive|progress|search|settings)$/.test(url.search)) { return; }
   url.search = '';
   url.hash = '';
-  if (request.mode === 'navigate' && url.href === rootUrl) url.href = shellUrls[0];
+  if (request.mode === 'navigate' && (url.href === rootUrl + 'index.html' ||
+      url.href === rootUrl + 'VocaTech%20I.html')) url.href = shellUrls[0];
   if (shellUrls.indexOf(url.href) < 0) { return; }
   event.respondWith(
     caches.match(url.href, { cacheName: CACHE_NAME }).then(function (hit) {
