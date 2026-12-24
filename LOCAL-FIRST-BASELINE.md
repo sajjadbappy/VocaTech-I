@@ -134,3 +134,13 @@ Other malformed inputs accepted in core probes included a non-string category
 name, invalid book position, unknown history mode and dangling pause reference.
 Distinguish legitimate stale queue cleanup from corrupt records. Protect the
 raw record and reject unsupported markers before any backfill or write.
+
+**Follow-up, loopback HTTP:** with both recovery slots already populated,
+the original app reproduced the overwrite and neither slot captured the
+affected record. A validation guard tested only in memory rejected explicit
+edition 99, showed the warning and left all three keys untouched. Edition 2
+was unchanged; edition 1 upgraded and retained the deletion. A missing marker
+still triggered the older book installation path. Absence can be legitimate
+in pre-book exports, so blanket rejection would break compatibility. Test
+that path separately and preserve the raw original before any write. The
+guard is experimental; no application code was changed in Phase 0.
