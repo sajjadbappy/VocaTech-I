@@ -105,4 +105,15 @@ The build refuses automatic Pages CI runs. No runtime server is deployed.
    reload, mobile navigation and a disposable import. If needed, roll back to
    the recorded deployment in Pages. Preserve browser storage and JSON copies.
 
+## Vercel — manual release only
+
+**Framework preset:** Other. **Root directory:** `./`. **Build command:**
+`node build.mjs`. **Output directory:** `pages-dist`. Leave Install Command
+blank and set no environment variables. The build regenerates `vercel.json`
+alongside `_headers` with the matching CSP script hash and security headers;
+commit the updated `vercel.json` with source changes. A Vercel build rejects a
+missing or stale `vercel.json`. Preview deployments can also expose the book,
+so the publication hold and explicit release approval apply before any
+deployment.
+
 See [inventory and test report](REFACTOR.md) for the local recovery checkpoint.
