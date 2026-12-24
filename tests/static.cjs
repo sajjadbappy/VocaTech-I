@@ -41,6 +41,8 @@ for (const shortcut of manifest.shortcuts) assert.match(shortcut.url, /^\/\?view
 // Vercel must receive the same headers and a hash matching the inline script.
 const vercelText = fs.readFileSync(path.join(root, 'vercel.json'), 'utf8');
 const vercel = JSON.parse(vercelText);
+assert.equal(vercel.framework, null);
+assert.equal(vercel.installCommand, '');
 assert.equal(vercel.buildCommand, 'node build.mjs');
 assert.equal(vercel.outputDirectory, 'pages-dist');
 const headerFileRules = [];

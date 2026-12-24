@@ -52,6 +52,8 @@ const headers = headerRules.map(rule => rule.source + '\n' +
   rule.entries.map(([key, value]) => '  ' + key + ': ' + value).join('\n')).join('\n') + '\n';
 const vercelJson = JSON.stringify({
   $schema: 'https://openapi.vercel.sh/vercel.json',
+  framework: null,
+  installCommand: '',
   buildCommand: 'node build.mjs',
   outputDirectory: 'pages-dist',
   headers: headerRules.map(rule => ({
