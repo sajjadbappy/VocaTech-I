@@ -113,6 +113,10 @@ const sha256 = text => require('node:crypto').createHash('sha256').update(text).
 assert.equal(sha256(JSON.stringify(rows)), '4bf37089491a3d69ba36f047940f12a1f53e00f2f020bc3ffb17dc7a2d5fb323');
 assert.equal(sha256(fs.readFileSync(path.join(root, 'src/book.js'), 'utf8').replace(/\r\n/g, '\n')),
   'f37eb90ef863e71f7149bae7d83ed303fdb643b074c50979cc3f1f1a67b2a4c6');
+const installed = core.clone(fresh);
+core.fillQuickQuiz1StarterFields(installed);
+assert.equal(sha256(JSON.stringify([context.VocaBook,core.QZ1_STARTERS,installed.quizzes])),
+  '5d4e5320a17841b46367cba7f18b66fc074d4da511dd66637be55591a07e234b');
 
 // Unsupported markers must never become a first installation during startup.
 const partial = core.clone(fresh);

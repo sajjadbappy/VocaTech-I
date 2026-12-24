@@ -1,4 +1,4 @@
-/* Run inside the fresh browser profile created by check_browser_e2e.ps1. */
+/* Injected only in the disposable browser context created by browser.cjs. */
 (function () {
   var results = [], failures = [], errors = [];
   function check(ok, label) {

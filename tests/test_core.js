@@ -1,6 +1,6 @@
-/* VocaTech I core test suite (runs under cscript/JScript with polyfills + core.js). */
+/* Run from any directory with node tests/test_core.js. */
 (function () {
-  var core = VocaCore;
+  var core = require('../src/core.js');
   var passed = 0;
   var failed = 0;
   var failures = [];
@@ -8,11 +8,10 @@
   function ok(cond, label, detail) {
     if (cond) {
       passed++;
-      WScript.Echo('PASS  ' + label);
     } else {
       failed++;
       failures.push(label + (detail ? ' :: ' + detail : ''));
-      WScript.Echo('FAIL  ' + label + (detail ? ' :: ' + detail : ''));
+      console.log('FAIL  ' + label + (detail ? ' :: ' + detail : ''));
     }
   }
 
@@ -22,27 +21,8 @@
     ok(a === e, label, 'expected ' + e + ' got ' + a);
   }
 
-  function fsoWrite(path, text) {
-    var fso = new ActiveXObject('Scripting.FileSystemObject');
-    var folder = fso.GetParentFolderName(path);
-    if (folder && !fso.FolderExists(folder)) { fso.CreateFolder(folder); }
-    var f = fso.CreateTextFile(path, true, false);
-    f.Write(text);
-    f.Close();
-  }
-
-  function bytesToHex(bytes) {
-    var out = '', i, h;
-    for (i = 0; i < bytes.length; i++) {
-      h = bytes[i].toString(16);
-      if (h.length < 2) { h = '0' + h; }
-      out += h;
-    }
-    return out;
-  }
-
   // ============ Test 1: 86 quiz slots + QZ1 starters ============
-  WScript.Echo('--- 1. Quiz slots & QZ1 starters ---');
+  console.log('--- 1. Quiz slots & QZ1 starters ---');
   var ids = core.getQuizIds();
   eq(ids.length, 87, '86 quiz slots + Other words exist');
   var i;
@@ -74,7 +54,7 @@
   eq(normalized.version, 2, 'normalized version is 2');
 
   // ============ Test 2: Numbering, duplicates, edit, bulk ============
-  WScript.Echo('--- 2. Numbering, duplicates, edit, bulk paste ---');
+  console.log('--- 2. Numbering, duplicates, edit, bulk paste ---');
   var s = core.createDefaultState();
   var r;
   r = core.addWord(s, 'QZ2', 'alpha', 'first letter', 'Alpha begins the alphabet.');
@@ -119,7 +99,7 @@
   eq(r.duplicates.join(','), 'x', 'bulk reports in-batch duplicate');
 
   // ============ Test 3: Continuous typing engine helpers ============
-  WScript.Echo('--- 3. Continuous typing, prompts, accuracy ---');
+  console.log('--- 3. Continuous typing, prompts, accuracy ---');
   var abate = st.quizzes.QZ1[1];
   var targetWS = core.getTypingTarget(abate, 'word-sentence');
   eq(targetWS, abate.word + ' ' + abate.example, 'Word + Sentence prompt is word + one space + sentence');
@@ -168,7 +148,7 @@
   eq(simulate(abate, 'word-sentence', [target.slice(0, target.length - 1)]).advanced, false, 'partial prompt does not advance');
 
   // ============ Test 4: Mastery, 3 passes, reload, archive, restore ============
-  WScript.Echo('--- 4. Mastery, reload persistence, archive, restore ---');
+  console.log('--- 4. Mastery, reload persistence, archive, restore ---');
   var ms = core.createDefaultState();
   var mItem = ms.quizzes.QZ1[0];
   var mTarget = core.getMasteryTarget(mItem);
@@ -242,7 +222,7 @@
   ok(xmlAfterRestore.indexOf('QZ1- 1') < 0, 'restored word absent from next archive document XML');
 
   // ============ Test 5: Archive export ordering + content ============
-  WScript.Echo('--- 5. Archive export grouping, sorting, .docx bytes ---');
+  console.log('--- 5. Archive export grouping, sorting, .docx bytes ---');
   var ds = core.createDefaultState();
   function archiveWord(state, quizId, wordId) {
     var q = state.quizzes[quizId];
@@ -292,18 +272,20 @@
   eq(afterExport, beforeExport, 'building .docx export does not modify archive/state');
   ok(bytes.length > 1000, 'docx byte array generated (' + bytes.length + ' bytes)');
   ok(bytes[0] === 0x50 && bytes[1] === 0x4B && bytes[2] === 0x03 && bytes[3] === 0x04, 'docx starts with ZIP local header PK\\x03\\x04');
-  fsoWrite('tests\\out\\archive_hex.txt', bytesToHex(bytes));
-  fsoWrite('tests\\out\\archive_document.xml', xml);
 
   // Restore a word and verify it leaves the next export (both XML and state)
   core.restoreWord(ds, 'QZ1', 'QZ1- 2');
   var xml2 = core.buildArchiveDocumentXml(ds);
   ok(xml2.indexOf('QZ1- 2') < 0 && xml2.indexOf('abate') < 0, 'restored word no longer in next archive export');
-  fsoWrite('tests\\out\\archive_after_restore_hex.txt', bytesToHex(core.buildArchiveDocxBytes(ds)));
-  // restore in the persistent test state for docx written above: word remains in written first docx bytes; that's fine.
+  const archive = Buffer.from(bytes);
+  const afterRestore = Buffer.from(core.buildArchiveDocxBytes(ds));
+  for (const part of ['[Content_Types].xml', '_rels/.rels', 'word/document.xml', 'word/styles.xml', 'word/_rels/document.xml.rels']) {
+    ok(archive.includes(part) && afterRestore.includes(part), 'both DOCX archives contain ' + part);
+  }
+  ok(archive.includes(xml) && afterRestore.includes(xml2), 'DOCX bytes contain the expected documents before and after restore');
 
   // ============ Test 6: Stats, prediction, calendar ============
-  WScript.Echo('--- 6. Statistics, prediction, calendar ---');
+  console.log('--- 6. Statistics, prediction, calendar ---');
   var ss = core.createDefaultState();
   var rec = core.recordSession(ss, 'QZ1', 'word-sentence', 11, { typed: 110, correct: 104, errors: 6 }, 60000);
   eq(rec.accuracy, 94.5, 'session accuracy computed from chars (one decimal so typos stay visible)');
@@ -350,7 +332,7 @@
   eq(core.quizLabel('MISSED'), 'Missed review', 'MISSED quiz label is Missed review');
 
   // ============ Test 7: JSON backup round-trip + invalid imports ============
-  WScript.Echo('--- 7. JSON backup round-trip & validation ---');
+  console.log('--- 7. JSON backup round-trip & validation ---');
   var bs = core.createDefaultState();
   // create rich state: pass, archive, missed, history
   var bItem = bs.quizzes.QZ1[0];
@@ -393,7 +375,7 @@
   var untouched = JSON.stringify(bs);
 
   // ============ Test 8: Legacy VocabType imports ============
-  WScript.Echo('--- 8. Legacy VocabType import recovery ---');
+  console.log('--- 8. Legacy VocabType import recovery ---');
   var existing = core.createDefaultState();
   var legacy = {
     words: [
@@ -473,7 +455,7 @@
   eq(core.formatTime(new Date(2026, 0, 15, 13, 5, 7)), '13:05:07', 'stored history time format remains 24-hour');
 
   // ============ Theme preferences ============
-  WScript.Echo('--- 9. Theme preferences ---');
+  console.log('--- 9. Theme preferences ---');
   eq(core.THEMES.join(','), 'system,light,dark,sepia', 'supported theme preferences are system, light, dark, sepia');
   var thState = core.createDefaultState();
   eq(thState.settings.theme, 'system', 'default theme preference is System Default');
@@ -517,7 +499,7 @@
   eq(thImp.state.settings.theme, 'dark', 'JSON backup round-trip preserves theme preference');
 
   // ============ Permanently delete a word ============
-  WScript.Echo('--- 10. Permanent word deletion ---');
+  console.log('--- 10. Permanent word deletion ---');
   var delState = core.createDefaultState();
   core.addWord(delState, 'QZ2', 'brisk', 'quick and energetic', 'A brisk walk cleared his head.');
   core.addWord(delState, 'QZ2', 'candid', 'honest', '');
@@ -580,7 +562,7 @@
   eq(core.getArchivedByQuiz(delArchReload).length, 0, 'reload after archived deletion has no archive entry');
 
   // ============ Clear all statistics ============
-  WScript.Echo('--- 11. Clear all statistics ---');
+  console.log('--- 11. Clear all statistics ---');
   var csState = core.createDefaultState();
   core.addWord(csState, 'QZ2', 'brisk', 'quick', 'A brisk walk.');
   var csArchItem = csState.quizzes.QZ1[0];
@@ -640,7 +622,7 @@
   eq(csEmptyRes.missedWords, 0, 'clearStats reports 0 missed records when already empty');
 
   // ============ Six improvements: pause/resume, search, retry, variants, mastered practice, missing filters ============
-  WScript.Echo('--- 12. Pause/resume snapshot normalization & compatibility ---');
+  console.log('--- 12. Pause/resume snapshot normalization & compatibility ---');
   var pauseState = core.createDefaultState();
   core.addWord(pauseState, 'QZ2', 'brisk', 'quick and energetic', 'A brisk walk.');
   core.addWord(pauseState, 'QZ2', 'candid', 'honest', '');
@@ -719,7 +701,7 @@
   eq(oldNorm.settings.theme, 'system', 'older saved data without theme defaults to System Default');
   eq(oldNorm.quizzes.QZ2[0].variants.length, 0, 'older saved word without variants gets empty variants list');
 
-  WScript.Echo('--- 13. Recall accepted spellings ---');
+  console.log('--- 13. Recall accepted spellings ---');
   var varState = core.createDefaultState();
   var varRes = core.addWord(varState, 'QZ2', 'centre', 'middle point', 'The centre of the circle.', 'center, centre,  CENTER ; middle');
   eq(varRes.ok, true, 'addWord accepts variants for a new word');
@@ -756,7 +738,7 @@
   eq(core.normalizeVariants(' ', 'centre').length, 0, 'blank variants normalize to empty list');
   eq(core.normalizeVariants('centre, center', 'centre').join(','), 'center', 'variants matching main spelling are removed');
 
-  WScript.Echo('--- 14. Cross-quiz search, missing fields, and mastered practice queue ---');
+  console.log('--- 14. Cross-quiz search, missing fields, and mastered practice queue ---');
   var srch = core.createDefaultState();
   core.addWord(srch, 'QZ2', 'brisk', 'quick and energetic', 'A brisk walk.');
   core.addWord(srch, 'QZ3', 'lucid', 'clear; bright', '   ');
@@ -922,7 +904,7 @@
   var nowUtc = new Date();
   eq(utcStamp.slice(11, 13), ('0' + nowUtc.getUTCHours()).slice(-2), 'backup timestamp marked Z uses UTC');
 
-  WScript.Echo('--- 15. Optional parts of speech and data preservation ---');
+  console.log('--- 15. Optional parts of speech and data preservation ---');
   var parts = ['Noun', 'Pronoun', 'Adjective', 'Verb', 'Adverb', 'Preposition', 'Conjunction', 'Interjection'];
   eq(core.PARTS_OF_SPEECH, parts, 'exact part of speech choices');
   var speechState = core.clone(pauseReload);
@@ -977,7 +959,7 @@
   eq(reservedIds.quizzes.QZ2[1].id, 'QZ2- 1', 'unnumbered entries do not take existing IDs');
   eq(reservedIds.missed['QZ2- 1'].word, 'known', 'missed records follow the original numbered word');
 
-  WScript.Echo('--- 16. English study fields, advanced filters and bulk review ---');
+  console.log('--- 16. English study fields, advanced filters and bulk review ---');
   var study = core.createDefaultState();
   var details = { synonyms: ' gleam, Gleam;glow, light', antonyms: ['darkness', 'Darkness'], notes: '  Memory trick\nUse a torch. ' };
   var beam = core.addWord(study, 'QZ6', 'light', 'brightness', 'Light travels.', ['lite'], ['Noun', 'Verb'], details).item;
@@ -1065,11 +1047,11 @@
   eq(core.getArchivedByQuiz(customImport.state)[0].quizId, 'QZ87', 'custom categories appear in the archive');
 
   // ============ Summary ============
-  WScript.Echo('');
-  WScript.Echo('Passed: ' + passed + '  Failed: ' + failed);
+  console.log('');
+  console.log('Passed: ' + passed + '  Failed: ' + failed);
   if (failed > 0) {
-    WScript.Echo('Failures:');
-    for (i = 0; i < failures.length; i++) { WScript.Echo(' - ' + failures[i]); }
-    WScript.Quit(1);
+    console.log('Failures:');
+    for (i = 0; i < failures.length; i++) { console.log(' - ' + failures[i]); }
+    process.exitCode = 1;
   }
 }());

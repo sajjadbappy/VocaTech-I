@@ -1,0 +1,261 @@
+// Optional integration suite. All study data lives in disposable browser contexts.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { once } = require('node:events');
+const { chromium } = require('playwright-core');
+const { spawnSync } = require('node:child_process');
+const { X509Certificate, createHash } = require('node:crypto');
+const { preview } = require('../serve.mjs');
+const executablePath = process.env.CHROME_BIN || (process.platform === 'win32'
+  ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome');
+const errors = [];
+let origin, browser;
+const tab = (p, view) => p.click(`[data-view="${view}"]`);
+const state = p => p.evaluate(() => JSON.parse(localStorage.vocatech_data_v2));
+async function page(width = 1440) {
+  const p = await browser.newPage({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500});
+  p.setDefaultTimeout(8000);
+  p.on('pageerror', e => errors.push(e.name));
+  p.context().on('request', req => {
+    if (/^https?:/.test(req.url()) && (new URL(req.url()).origin !== origin || req.method() !== 'GET')) {
+      errors.push('Unexpected network request');
+    }
+  });
+  return p;
+}
+
+async function storage() {
+  for (const scenario of ['blocked','invalid','future','existing','quota']) {
+    const p = await page();
+    if (scenario === 'blocked') {
+      await p.addInitScript(() => Object.defineProperty(window,'localStorage',{
+        get() { throw new DOMException('Blocked','SecurityError'); }
+      }));
+    }
+    await p.goto(origin);
+    await p.waitForSelector('.reader-row');
+    if (scenario !== 'blocked') {
+      await p.evaluate(scenario => {
+        const data = JSON.parse(localStorage.vocatech_data_v2);
+        VocaCore.deleteWord(data, 'QZ86','QZ86- 4');
+        data.settings.theme = 'sepia';
+        data.quizzes.QZ1[0].masteryPasses = 2;
+        if (scenario === 'future') data.settings.bookEdition = 99;
+        localStorage.vocatech_data_v2 = scenario === 'invalid' ? '{' : JSON.stringify(data);
+        localStorage.vocatech_restore_v2 = 'occupied';
+        localStorage.vocatech_before_upgrade_v2 = 'older';
+        localStorage['vocatech_account_v1:synthetic'] = 'vt1:untouched';
+        sessionStorage.before = JSON.stringify(localStorage);
+      },scenario);
+      await p.reload();
+      assert.ok(await p.evaluate(() => sessionStorage.before === JSON.stringify(localStorage)));
+    }
+    if (scenario === 'existing') {
+      assert.equal(await p.getAttribute('html','data-theme'),'sepia');
+      assert.equal((await state(p)).quizzes.QZ86.length,3);
+      await tab(p,'practice');
+      await p.selectOption('#practice-mode-select','story');
+      await p.click('#btn-practice-start');
+      await p.fill('#practice-input','A');
+      await p.reload();
+      await p.click('#btn-practice-resume');
+      assert.equal(await p.inputValue('#practice-input'),'A');
+      assert.equal((await state(p)).quizzes.QZ1[0].masteryPasses,2);
+      assert.ok(await p.evaluate(() => localStorage['vocatech_account_v1:synthetic']==='vt1:untouched'));
+    } else {
+      if (scenario === 'quota') await p.evaluate(() => {
+        Storage.prototype.setItem = () => { throw new DOMException('Full','QuotaExceededError'); };
+      });
+      await tab(p,'settings');
+      await p.click('[data-theme-option=dark]');
+      assert.ok(await p.isVisible('#storage-warning'));
+      if (scenario !== 'blocked') assert.ok(await p.evaluate(() => sessionStorage.before === JSON.stringify(localStorage)));
+    }
+    await p.context().close();
+  }
+  console.log('PASS: blocked, damaged, future, existing and full storage; interrupted practice');
+}
+
+async function download(p, selector) {
+  const [file] = await Promise.all([p.waitForEvent('download'), p.click(selector)]);
+  return fs.readFileSync(await file.path());
+}
+async function features(width) {
+  const p = await page(width);
+  await p.goto(origin+'/?view=search');
+  assert.ok(await p.isVisible('#view-vocabulary'));
+  const views = ['practice','vocabulary','progress','archive','settings'];
+  assert.deepEqual(await p.locator('#main-nav button').allTextContents(), ['Practice','Vocabulary','Progress','Archive','Settings']);
+  for (const v of views) {
+    await tab(p,v);
+    await p.reload();
+    assert.ok(await p.isVisible('#view-'+v), v);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1), `${v} overflow at ${width}`);
+  }
+  await p.keyboard.press('Control+k');
+  await p.waitForSelector('#cmdk-input');
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Alt+n');
+  assert.ok(await p.evaluate(() => document.activeElement.id === 'quick-word'));
+  p.once('dialog', d => d.accept('Practice list'));
+  await p.click('#category-new');
+  await p.fill('#quick-word','testalpha');
+  await p.check('#quick-parts input[value=Noun]');
+  await p.click('#btn-quick-add');
+  await p.fill('#bulk-input','testbeta, testgamma');
+  await p.click('#btn-bulk-preview');
+  await p.click('#btn-bulk-add');
+  await p.selectOption('#manage-word','QZ87- 3');
+  await p.click('#manage-delete');
+  await p.click('#delete-cancel');
+  assert.equal((await state(p)).quizzes.QZ87.length,3);
+  await p.click('#manage-delete');
+  await p.click('#delete-confirm');
+  const saved = await state(p);
+  assert.equal(saved.settings.quizNames.QZ87,'Practice list');
+  assert.deepEqual(saved.quizzes.QZ87[0].partsOfSpeech,['Noun']);
+  assert.equal(saved.quizzes.QZ87.length,2);
+  for (const theme of ['light','sepia','system','dark']) {
+    await p.click(`[data-theme-option=${theme}]`);
+    assert.equal((await state(p)).settings.theme,theme);
+  }
+  await tab(p,'practice');
+  await p.selectOption('#practice-quiz-select','QZ87');
+  await p.selectOption('#practice-mode-select','words-only');
+  await p.click('#btn-practice-start');
+  await p.keyboard.type('x');
+  await p.keyboard.press('Backspace');
+  await p.keyboard.type('testalphatestbeta',{delay:15});
+  const result = await state(p);
+  const [h] = result.history;
+  assert.deepEqual([h.wordsTyped,h.charsTyped,h.correctChars,h.accuracy],[2,18,17,94.4]);
+  assert.equal(h.wpm,Math.round(18*12000/h.durationMs));
+  assert.ok(result.missed['QZ87- 1']);
+  await p.click('#btn-retry-session-mistakes');
+  assert.equal(await p.textContent('#prompt-text'),'testalpha');
+  await p.fill('#practice-input','testalpha');
+  await tab(p,'progress');
+  assert.equal(await p.locator('#calendar-grid .cal-cell').count(),42);
+  assert.equal(await p.textContent('#stat-total-typed'),'3');
+  await tab(p,'vocabulary');
+  const row = p.locator('#vocab-list .reader-row').first();
+  await row.locator('summary').click();
+  await row.locator('[data-action=mastery]').click();
+  for (let i=1;i<=3;i++) {
+    await p.fill('#mastery-input','testalpha');
+    await p.click('#mastery-submit');
+    assert.equal((await state(p)).quizzes.QZ87[0].masteryPasses,i);
+  }
+  await p.fill('#vocab-search-input','test');
+  await p.selectOption('#vocab-filter-quiz','QZ87');
+  await p.selectOption('#vocab-filter-mastery','archived');
+  assert.equal(await p.locator('#vocab-search-results .search-result').count(),1);
+  assert.match(await p.textContent('#vocab-search-results'),/testalpha/);
+  await tab(p,'archive');
+  const docx = await download(p,'#btn-export-docx');
+  assert.ok(docx.includes('word/document.xml') && docx.includes('testalpha'));
+  const backup = await download(p,'#btn-export-json');
+  const exported = JSON.parse(backup);
+  assert.equal(exported.version,2);
+  await p.click('#archive-list [data-action=restore]');
+  assert.equal((await state(p)).quizzes.QZ87[0].status,'active');
+  const before = await state(p);
+  let dialogs = 0, accept = false;
+  p.on('dialog',d => { dialogs++; return accept ? d.accept() : d.dismiss(); });
+  async function upload(buffer, expected) {
+    await p.setInputFiles('#import-json-input',{name:'test.json',mimeType:'application/json',buffer});
+    await p.waitForFunction(text => document.querySelector('#archive-msg').textContent.includes(text), expected);
+  }
+  await upload(Buffer.from('{'),'failed');
+  assert.equal(dialogs,0);
+  await upload(backup,'cancelled');
+  assert.equal(dialogs,1);
+  assert.deepEqual(await state(p),before);
+  accept = true;
+  await upload(backup,'Imported');
+  assert.equal(dialogs,2);
+  const restored = await state(p);
+  assert.deepEqual(restored.history,exported.data.history);
+  assert.deepEqual(restored.quizzes.QZ87,exported.data.quizzes.QZ87);
+  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.vocatech_restore_v2).data),before);
+  await tab(p,'settings');
+  await p.click('#btn-restore-point');
+  assert.equal((await state(p)).quizzes.QZ87[0].status,'active');
+  await tab(p,'archive');
+  await upload(Buffer.from(JSON.stringify({words:['abash'],trash:['abate']})),'Legacy');
+  assert.equal((await state(p)).quizzes.OTHER.length,2);
+  assert.equal(dialogs,4);
+  await p.context().close();
+  console.log('PASS:',width,'navigation, categories, deletion, themes, scoring, retry, mastery, search, DOCX and backup recovery');
+}
+
+async function modes() {
+  const p = await page();
+  await p.goto(origin+'/?view=practice');
+  await p.selectOption('#practice-quiz-select','QZ86');
+  for (const mode of ['word-sentence','definitions','sentences-only','recall','words-only','story']) {
+    await p.selectOption('#practice-mode-select',mode);
+    await p.click('#btn-practice-start');
+    const words = await p.evaluate(()=>VocaBook.quizzes[85]);
+    for (const word of mode==='story'?['story']:words) {
+      const target = await p.textContent('#prompt-text');
+      assert.ok(target.length);
+      await p.fill('#practice-input',mode==='recall'?word:target);
+      if (mode==='recall') await p.press('#practice-input','Enter');
+    }
+    assert.equal((await state(p)).history.at(-1).mode,mode);
+  }
+  await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  await p.context().setOffline(true);
+  await p.reload();
+  assert.equal((await state(p)).history.length,6);
+  await tab(p,'vocabulary');
+  await p.waitForSelector('.reader-row');
+  await p.context().close();
+  console.log('PASS: six complete modes and offline reload');
+}
+
+function server(args) {
+  if (!process.env.TEST_HTTPS) return require('node:http').createServer(preview);
+  // One ephemeral loopback certificate in memory, never installed or written.
+  const result = spawnSync(process.env.OPENSSL || 'openssl',
+    ['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-keyout','-','-out','-']);
+  if (result.status !== 0) throw Error('OpenSSL failed to generate local test certificate');
+  const cert = new X509Certificate(result.stdout);
+  const publicKey = cert.publicKey.export({type:'spki',format:'der'});
+  // Limit trust to this test certificate for the lifetime of the child browser.
+  args.push('--ignore-certificate-errors-spki-list='+createHash('sha256').update(publicKey).digest('base64'));
+  return require('node:https').createServer({key:result.stdout,cert:cert.toString()},preview);
+}
+
+(async () => {
+  const args = [];
+  const site = server(args);
+  site.listen(0,'127.0.0.1');
+  await once(site,'listening');
+  origin = `${process.env.TEST_HTTPS?'https':'http'}://127.0.0.1:${site.address().port}`;
+  try {
+    browser = await chromium.launch({executablePath,args});
+    const reader = await page();
+    await reader.addInitScript({path:path.join(__dirname,'reader_e2e.js')});
+    await reader.goto(origin);
+    const checks = JSON.parse(await reader.textContent('#e2e-result'));
+    assert.deepEqual([...checks.failures,...checks.errors],[]);
+    console.log('PASS: reader assertions',checks.passed);
+    await reader.context().close();
+    await storage();
+    await modes();
+    for (const width of [1440,390]) await features(width);
+    assert.deepEqual(errors,[]);
+    console.log('PASS: no page errors or external requests');
+  } finally {
+    await browser?.close();
+    site.close();
+  }
+})().catch(error => {
+  // Avoid dumping application records or downloaded content on assertion failure.
+  console.error(error.name, error.code || error.message.slice(0,160),
+    error.stack?.split('\n').filter(line=>line.includes('browser.cjs:')).slice(-3));
+  process.exitCode = 1;
+});
