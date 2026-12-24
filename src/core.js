@@ -1165,12 +1165,6 @@
     return d;
   }
 
-  function daysBetween(a, b) {
-    var da = new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime();
-    var db = new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime();
-    return Math.round((db - da) / 86400000);
-  }
-
   function monthMatrix(year, month) {
     // month: 0-11. Returns array of 42 cell objects {dateStr, day, inMonth}.
     var first = new Date(year, month, 1);
@@ -1958,7 +1952,6 @@
     isoNow: isoNow,
     parseDate: parseDate,
     addDays: addDays,
-    daysBetween: daysBetween,
     monthMatrix: monthMatrix,
     recordSession: recordSession,
     getDailyStats: getDailyStats,

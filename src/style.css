@@ -4,7 +4,6 @@
     --bg: #edf1f8;
     --surface: #ffffff;
     --surface-alt: #f5f7fb;
-    --surface-strong: #edf1f8;
     --border: #dbe2ed;
     --border-soft: #e9eef5;
     --border-hover: #b9c7dc;
@@ -83,7 +82,6 @@
     --icon-help: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.3-1.5 2.5'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
     --icon-install: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='2' width='14' height='20' rx='3'/%3E%3Cpath d='M11 18h2'/%3E%3C/svg%3E");
     --icon-doc: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 2v6h6'/%3E%3Cpath d='M8 13h8M8 17h6'/%3E%3C/svg%3E");
-    --icon-edit: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='m13.5 6.5 4 4'/%3E%3C/svg%3E");
     --icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
@@ -92,7 +90,6 @@ html[data-theme="dark"] {
     --bg: #0b1220;
     --surface: #111a2c;
     --surface-alt: #172238;
-    --surface-strong: #1d2b44;
     --border: #2b3a55;
     --border-soft: #223049;
     --border-hover: #40557a;
@@ -156,7 +153,6 @@ html[data-theme="sepia"] {
     --bg: #f2e8d5;
     --surface: #fffaf0;
     --surface-alt: #f7efdc;
-    --surface-strong: #f0e2c8;
     --border: #d8c8a8;
     --border-soft: #eadfca;
     --border-hover: #c2ad87;
@@ -769,7 +765,6 @@ select { width: auto; min-width: 150px; cursor: pointer; }
 .tip-chip kbd { font-size: 0.68rem; }
 
 /* ----- Vocabulary & reader ----- */
-.vocab-quiz-bar { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 
 .quick-heading {
     display: flex;
@@ -889,7 +884,7 @@ select { width: auto; min-width: 150px; cursor: pointer; }
     box-shadow: inset 0 1px 0 var(--card-highlight), var(--shadow);
 }
 .vocab-row.archived { background-color: var(--success-surface); border-color: var(--success-border); }
-.vocab-main, .archive-main, .search-result-main { flex: 1 1 420px; min-width: 0; }
+.archive-main, .search-result-main { flex: 1 1 420px; min-width: 0; }
 .vocab-id {
     display: inline-block;
     font-family: var(--mono);
@@ -916,7 +911,6 @@ select { width: auto; min-width: 150px; cursor: pointer; }
 }
 .badge-active { background-color: var(--badge-active-bg); color: var(--badge-active-text); }
 .badge-archived { background-color: var(--success-soft); color: var(--success); }
-.badge-missed { background-color: var(--warning-soft); color: var(--warning); }
 .vocab-meaning { margin-top: 4px; color: var(--text-soft); line-height: 1.5; }
 .vocab-example { margin-top: 3px; color: var(--muted); font-style: italic; font-size: 0.9rem; line-height: 1.5; }
 .vocab-usage { margin-top: 3px; color: var(--text-soft); font-size: 0.9rem; line-height: 1.5; }
@@ -1720,8 +1714,6 @@ body.cmdk-open { overflow: hidden; }
     .tagline { display: none; }
     .clock-date { display: none; }
     .header-tools { gap: 6px; }
-    .clock-box { padding: 5px 8px; }
-    .clock-time { font-size: 0.8rem; }
     .cmd-trigger { width: 44px; min-width: 44px; height: 44px; padding: 0; justify-content: center; }
     .cmd-trigger-text, .cmd-trigger-kbd { display: none; }
     .cmd-trigger-icon { width: 18px; height: 18px; }
@@ -1967,7 +1959,7 @@ body.cmdk-open { overflow: hidden; }
     .logo { font-size: 1rem; }
 
     .practice-controls { gap: 7px; }
-    .review-btn, #btn-practice-review, #btn-practice-pause { min-width: 0; }
+    #btn-practice-review, #btn-practice-pause { min-width: 0; }
     .practice-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
     .stat-inline { padding: 7px 7px; }
     .stat-inline .stat-label { font-size: 0.6rem; letter-spacing: 0.03em; }

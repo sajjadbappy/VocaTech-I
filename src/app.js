@@ -139,10 +139,6 @@
     el.className = 'inline-msg' + (cls ? ' ' + cls : '');
   }
 
-  function setArchiveMsg(msg, cls) {
-    setImportMsg('archive-msg', msg, cls);
-  }
-
   function setSettingsMsg(msg, cls) {
     setImportMsg('settings-msg', msg, cls);
   }
