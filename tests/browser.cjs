@@ -291,7 +291,14 @@ async function features(width) {
   assert.equal((await state(p)).quizzes.QZ87[0].status,'active');
   await tab(p,'archive');
   await upload(Buffer.from(JSON.stringify({words:['abash'],trash:['abate']})),'Legacy');
-  assert.equal((await state(p)).quizzes.OTHER.length,2);
+  const legacyState = await state(p);
+  const bookCounts = await p.evaluate(()=>VocaBook.quizzes.map(q=>q.length));
+  assert.equal(legacyState.quizzes.OTHER.length,2);
+  assert.equal(bookCounts.reduce((a,b)=>a+b,0),899);
+  for (let i=1;i<=86;i++) {
+    assert.equal(legacyState.quizzes['QZ'+i].length,bookCounts[i-1],`legacy import restores QZ${i}`);
+  }
+  assert.equal(legacyState.quizzes.OTHER.map(w=>w.word).sort().join(','),'abash,abate');
   assert.equal(dialogs,4);
   await p.context().close();
   console.log('PASS:',width,'navigation, categories, deletion, themes, scoring, retry, mastery, search, DOCX and backup recovery');

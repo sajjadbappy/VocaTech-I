@@ -1648,8 +1648,10 @@
       }
       for (j = 0; j < q.length; j++) {
         counts.total++;
-        // Book positions prove installation even when the marker was lost.
-        if (!st.settings.bookEdition && q[j].bookNumber) { st.settings.bookEdition = 2; }
+        // A current backup can prove edition installation from book positions.
+        // Legacy payloads may inherit numbered entries from the existing library,
+        // which must not stop the book from completing after import.
+        if (current && !st.settings.bookEdition && q[j].bookNumber) { st.settings.bookEdition = 2; }
         if (q[j].status === 'archived') { counts.archived++; }
       }
     }
