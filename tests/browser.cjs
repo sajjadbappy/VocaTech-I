@@ -1,7 +1,6 @@
 // Optional integration suite. All study data lives in disposable browser contexts.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const path = require('node:path');
 const { once } = require('node:events');
 const { chromium } = require('playwright-core');
 const { spawnSync } = require('node:child_process');
@@ -23,6 +22,90 @@ async function page(width = 1440) {
     }
   });
   return p;
+}
+
+// Runs inside the disposable reader page after load.
+function checkReader() {
+  let passed = 0;
+  function check(ok, label) {
+    if (!ok) throw Error(label);
+    passed++;
+  }
+  const id = name => document.getElementById(name);
+  const tab = name => document.querySelector(`[data-view="${name}"]`).click();
+  const saved = () => JSON.parse(localStorage.getItem('vocatech_data_v2'));
+  function select(name, value) {
+    id(name).value = value;
+    id(name).dispatchEvent(new Event('change', {bubbles:true}));
+  }
+  function type(text) {
+    id('practice-input').value = text;
+    id('practice-input').dispatchEvent(new Event('input', {bubbles:true}));
+  }
+
+  check(id('stat-total-words').textContent === '899', 'All book memberships load');
+  check(!id('view-vocabulary').classList.contains('hidden'), 'The reader opens first');
+  check(id('manual-panel').contains(id('quick-word')), 'Entry belongs to Settings');
+  select('vocab-quiz-select', 'QZ86');
+  let rows = id('vocab-list').querySelectorAll('details');
+  check(rows.length === 4 && rows[3].querySelector('strong').textContent === 'zealous', 'Final quiz is in book order');
+  rows[3].querySelector('summary').click();
+  const links = rows[3].querySelectorAll('.reader-lookups a');
+  check(rows[3].open && links.length === 3 && links[0].hostname === 'dictionary.cambridge.org' &&
+    links[1].hostname === 'www.oxfordlearnersdictionaries.com' &&
+    links[2].href === 'https://en.wiktionary.org/wiki/Special:Search?search=zealous', 'All three dictionary lookups');
+  check(rows[3].querySelector('.reader-typing').textContent.includes(VocaBook.typing.QZ86[3].sentence), 'Typing sentence in reader');
+  select('vocab-quiz-select', 'QZ1');
+  check(id('quiz-reading').querySelectorAll('li').length === 10 && id('quiz-reading').querySelectorAll('a').length > 10 &&
+    id('book-notes').querySelectorAll('h4').length === 2, 'Usage citations and both source sections');
+
+  tab('practice');
+  select('practice-mode-select', 'story');
+  select('practice-quiz-select', 'OTHER');
+  check(id('btn-practice-start').disabled, 'Manual categories have no story');
+  select('practice-quiz-select', 'QZ1');
+  id('btn-practice-start').click();
+  const story = VocaBook.stories.QZ1.text;
+  check(id('prompt-text').textContent === story && id('prompt-text').querySelectorAll('strong').length === 11, 'One complete story with bold vocabulary');
+  type('X');
+  type(story.slice(0, 34));
+  id('btn-practice-pause').click();
+  const paused = saved();
+  check(paused.pausedSession.queue.length === 1 && VocaCore.validateAndNormalizeImport(paused, null).ok, 'Paused story is valid saved data');
+  id('btn-practice-resume').click();
+  check(id('practice-input').value === story.slice(0, 34), 'Partial story resumes');
+  type(story);
+  const finished = saved();
+  check(finished.history[0].mode === 'story' && finished.history[0].wordsTyped === story.split(/\s+/).length &&
+    !Object.keys(finished.missed).length && !finished.pausedSession, 'Story history and missed words stay separate');
+  id('btn-retry-session-mistakes').click();
+  check(id('prompt-text').textContent === story && !id('practice-input').value, 'Retry starts the story again');
+  type(story);
+  select('practice-mode-select', 'word-sentence');
+  id('btn-practice-start').click();
+  check(id('prompt-text').textContent === 'abash ' + VocaBook.typing.QZ1[0].sentence, 'Headword followed by one space and story sentence');
+  id('btn-practice-pause').click();
+  id('btn-practice-discard').click();
+
+  tab('settings');
+  id('manual-panel').open = true;
+  select('entry-category', 'OTHER');
+  id('quick-word').value = 'manual test';
+  id('btn-quick-add').click();
+  check(id('manage-word').value === 'OTHER- 1', 'Added word has a stable ID');
+  id('manage-edit').click();
+  id('edit-meaning').value = 'personal meaning';
+  id('edit-save').click();
+  id('bulk-input').value = 'second word, third word';
+  id('btn-bulk-preview').click();
+  id('btn-bulk-add').click();
+  tab('vocabulary');
+  rows = id('vocab-list').querySelectorAll('details');
+  check(rows.length === 3 && rows[0].textContent.includes('personal meaning'), 'Editing and bulk paste reach the reader');
+  rows[0].open = true;
+  rows[0].querySelector('[data-action="practise"]').click();
+  check(!id('view-practice').classList.contains('hidden') && !id('practice-input').disabled, 'Practice starts from a word');
+  return passed;
 }
 
 async function storage() {
@@ -85,6 +168,29 @@ async function features(width) {
   const p = await page(width);
   await p.goto(origin+'/?view=search');
   assert.ok(await p.isVisible('#view-vocabulary'));
+  assert.equal(await p.textContent('.reader-meaning >> nth=0'),(await state(p)).quizzes.QZ1[0].meaning);
+  for (const name of ['story','usage','sources']) {
+    await p.click('#read-'+name);
+    assert.ok(await p.isVisible('#'+name+'-dialog'));
+    if (name === 'story') assert.equal(await p.textContent('#story-copy'),await p.evaluate(()=>VocaBook.stories.QZ1.text));
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('#'+name+'-dialog',{state:'hidden'});
+  }
+  await p.click('#quiz-next');
+  assert.equal(await p.inputValue('#vocab-quiz-select'),'QZ2');
+  await p.click('#quiz-prev');
+  assert.equal(await p.inputValue('#vocab-quiz-select'),'QZ1');
+  await p.click('#reader-practice');
+  await p.fill('#practice-input','aba');
+  await tab(p,'vocabulary');
+  await p.click('#reader-practice');
+  assert.equal((await state(p)).pausedSession.itemPrevInput,'aba');
+  await p.click('#btn-practice-discard');
+  await tab(p,'vocabulary');
+  await p.click('#reader-add');
+  assert.ok(await p.isVisible('#quick-word'));
+  await p.click('#toggle-theme');
+  assert.equal(await p.getAttribute('html','data-theme'),(await state(p)).settings.theme);
   const views = ['practice','vocabulary','progress','archive','settings'];
   assert.deepEqual(await p.locator('#main-nav button').allTextContents(), ['Practice','Vocabulary','Progress','Archive','Settings']);
   for (const v of views) {
@@ -148,6 +254,7 @@ async function features(width) {
     assert.equal((await state(p)).quizzes.QZ87[0].masteryPasses,i);
   }
   await p.fill('#vocab-search-input','test');
+  await p.click('#vocab-filter-toggle');
   await p.selectOption('#vocab-filter-quiz','QZ87');
   await p.selectOption('#vocab-filter-mastery','archived');
   assert.equal(await p.locator('#vocab-search-results .search-result').count(),1);
@@ -184,10 +291,106 @@ async function features(width) {
   assert.equal((await state(p)).quizzes.QZ87[0].status,'active');
   await tab(p,'archive');
   await upload(Buffer.from(JSON.stringify({words:['abash'],trash:['abate']})),'Legacy');
-  assert.equal((await state(p)).quizzes.OTHER.length,2);
+  const legacyState = await state(p);
+  const bookCounts = await p.evaluate(()=>VocaBook.quizzes.map(q=>q.length));
+  assert.equal(legacyState.quizzes.OTHER.length,2);
+  assert.equal(bookCounts.reduce((a,b)=>a+b,0),899);
+  for (let i=1;i<=86;i++) {
+    assert.equal(legacyState.quizzes['QZ'+i].length,bookCounts[i-1],`legacy import restores QZ${i}`);
+  }
+  assert.equal(legacyState.quizzes.OTHER.map(w=>w.word).sort().join(','),'abash,abate');
   assert.equal(dialogs,4);
   await p.context().close();
   console.log('PASS:',width,'navigation, categories, deletion, themes, scoring, retry, mastery, search, DOCX and backup recovery');
+}
+
+async function crossTab() {
+  const context = await browser.newContext({viewport:{width:1200,height:844}});
+  async function open(stale) {
+    const p = await context.newPage();
+    p.setDefaultTimeout(8000);
+    p.on('pageerror', e => errors.push(e.name));
+    if (stale) {
+      // Simulate a suspended tab that missed storage events and still holds
+      // the older in-memory state when the user acts in it.
+      await p.addInitScript(() => {
+        const add = window.addEventListener;
+        window.addEventListener = function (type, fn, opts) {
+          if (type === 'storage') { return; }
+          return add.call(this, type, fn, opts);
+        };
+      });
+    }
+    await p.goto(origin);
+    await p.waitForSelector('.reader-row');
+    return p;
+  }
+  try {
+    const a = await open(false);
+    const stale = await open(true);
+    const live = await open(false);
+    await live.click('[data-view="practice"]');
+    await a.click('[data-view="practice"]');
+    await a.selectOption('#practice-mode-select', 'word-sentence');
+    await a.click('#btn-practice-start');
+    const target = await a.textContent('#prompt-text');
+    assert.match(target, /^abash /);
+    const partial = target.slice(0, 2);
+    await a.fill('#practice-input', 'x');
+    await a.waitForTimeout(30);
+    await a.fill('#practice-input', partial);
+    await a.waitForTimeout(30);
+    await a.click('#btn-practice-pause');
+    const savedA = await state(a);
+    assert.equal(savedA.pausedSession.itemPrevInput, partial);
+    assert.equal(Object.keys(savedA.missed).length, 1);
+    await live.waitForSelector('#practice-paused-banner:not(.hidden)');
+
+    // A stale tab changing a theme must not overwrite newer paused practice,
+    // missed words or settings from another tab.
+    await stale.click('[data-view="settings"]');
+    await stale.click('[data-theme-option="dark"]');
+    await stale.waitForTimeout(120);
+    const merged = await state(stale);
+    assert.equal(merged.settings.theme, 'dark');
+    assert.equal(merged.pausedSession.itemPrevInput, partial);
+    assert.equal(Object.keys(merged.missed).length, 1);
+
+    // The first tab refreshes its theme from storage while preserving its
+    // paused session, then resumes the partial input normally.
+    await a.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'dark');
+    assert.ok(await a.isVisible('#practice-paused-banner'));
+    assert.equal(await a.isDisabled('#practice-input'), true);
+    await live.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'dark');
+    await a.click('#btn-practice-resume');
+    assert.equal(await a.inputValue('#practice-input'), partial);
+    await a.fill('#practice-input', target);
+    for (let guard = 0; guard < 20 && (await state(a)).history.length === 0; guard++) {
+      await a.fill('#practice-input', await a.textContent('#prompt-text'));
+    }
+    await a.waitForTimeout(120);
+    const finished = await state(a);
+    assert.equal(finished.settings.theme, 'dark');
+    assert.equal(finished.history.length, 1);
+    assert.equal(finished.pausedSession, null);
+    assert.equal(Object.keys(finished.missed).length, 1);
+    await live.waitForSelector('#practice-paused-banner', {state:'hidden'});
+    assert.equal((await state(live)).history.length, 1);
+
+    // A second stale action merges again: it keeps its new theme but adopts
+    // the completed session and the cleared stale paused snapshot.
+    await stale.click('[data-theme-option="light"]');
+    await stale.waitForTimeout(120);
+    const finalState = await state(stale);
+    assert.equal(finalState.settings.theme, 'light');
+    assert.equal(finalState.history.length, 1);
+    assert.equal(finalState.pausedSession, null);
+    assert.equal(Object.keys(finalState.missed).length, 1);
+    await a.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'light');
+    console.log('PASS: cross-tab merge and storage refresh preserve paused input, missed words and themes');
+  } finally {
+    await context.close();
+  }
 }
 
 async function modes() {
@@ -238,13 +441,13 @@ function server(args) {
   try {
     browser = await chromium.launch({executablePath,args});
     const reader = await page();
-    await reader.addInitScript({path:path.join(__dirname,'reader_e2e.js')});
     await reader.goto(origin);
-    const checks = JSON.parse(await reader.textContent('#e2e-result'));
-    assert.deepEqual([...checks.failures,...checks.errors],[]);
-    console.log('PASS: reader assertions',checks.passed);
+    const passed = await reader.evaluate(checkReader);
+    assert.equal(passed, 17);
+    console.log('PASS: reader assertions',passed);
     await reader.context().close();
     await storage();
+    await crossTab();
     await modes();
     for (const width of [1440,390]) await features(width);
     assert.deepEqual(errors,[]);

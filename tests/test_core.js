@@ -424,6 +424,16 @@
   eq(lres.state.quizzes.QZ3[0].meaning, 'third quiz word', 'legacy def mapped to meaning');
   eq(lres.state.quizzes.QZ3[0].example, 'Third quiz example.', 'legacy sentence mapped to example');
 
+  // Inherited starter book numbers must not mark a partial legacy import as installed.
+  var installed = core.createDefaultState();
+  installed.settings.bookEdition = 2;
+  installed.quizzes.QZ1[0].bookNumber = 1;
+  var overInstalled = core.validateAndNormalizeImport({ words: ['abash'], trash: ['abate'] }, installed);
+  ok(overInstalled.ok, 'legacy payload over installed library validates');
+  eq(overInstalled.state.settings.bookEdition, undefined, 'inherited book numbers do not mark a legacy import as installed');
+  eq(overInstalled.state.quizzes.QZ1[0].bookNumber, 1, 'inherited starter book position is preserved');
+  eq(overInstalled.state.quizzes.OTHER.length, 2, 'recovered legacy words stay in Other words');
+
   // legacy with recycle bin object wrapper and trash alias
   var legacy2 = {
     words: [{ word: 'w1', meaning: 'm1', example: 'e1' }],

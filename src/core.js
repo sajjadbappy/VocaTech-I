@@ -1165,12 +1165,6 @@
     return d;
   }
 
-  function daysBetween(a, b) {
-    var da = new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime();
-    var db = new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime();
-    return Math.round((db - da) / 86400000);
-  }
-
   function monthMatrix(year, month) {
     // month: 0-11. Returns array of 42 cell objects {dateStr, day, inMonth}.
     var first = new Date(year, month, 1);
@@ -1654,8 +1648,10 @@
       }
       for (j = 0; j < q.length; j++) {
         counts.total++;
-        // Book positions prove installation even when the marker was lost.
-        if (!st.settings.bookEdition && q[j].bookNumber) { st.settings.bookEdition = 2; }
+        // A current backup can prove edition installation from book positions.
+        // Legacy payloads may inherit numbered entries from the existing library,
+        // which must not stop the book from completing after import.
+        if (current && !st.settings.bookEdition && q[j].bookNumber) { st.settings.bookEdition = 2; }
         if (q[j].status === 'archived') { counts.archived++; }
       }
     }
@@ -1958,7 +1954,6 @@
     isoNow: isoNow,
     parseDate: parseDate,
     addDays: addDays,
-    daysBetween: daysBetween,
     monthMatrix: monthMatrix,
     recordSession: recordSession,
     getDailyStats: getDailyStats,
