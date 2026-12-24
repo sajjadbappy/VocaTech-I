@@ -1484,6 +1484,10 @@
         item = quizzes[ids[i]][j];
         if (typeof item === 'string') { continue; }
         var where = ' in ' + quizLabel(ids[i]) + ' at entry ' + (j + 1) + '.';
+        if (has(item, 'bookNumber') && (!Number.isSafeInteger(item.bookNumber) || item.bookNumber < 1 ||
+            (global.VocaBook && !getTypingRow(ids[i], item.bookNumber)))) {
+          return 'Invalid book position' + where;
+        }
         if (item.id) {
           num = savedWordNumber(item, ids[i]);
           if (!num || seen[num]) { return 'Invalid or repeated word ID' + where; }
@@ -1513,6 +1517,16 @@
       }
     }
     var prefs = data.settings || {};
+    if (has(prefs, 'quizNames')) {
+      var names = prefs.quizNames;
+      if (!names || typeof names !== 'object' || isList(names)) { return 'Invalid category names.'; }
+      var keys = Object.keys(names);
+      for (i = 0; i < keys.length; i++) {
+        if (typeof names[keys[i]] !== 'string' || names[keys[i]].length > 80) {
+          return 'Invalid category name.';
+        }
+      }
+    }
     if ((prefs.mode != null && MODES.indexOf(prefs.mode) < 0) ||
         (prefs.theme != null && THEMES.indexOf(prefs.theme) < 0) ||
         (prefs.showPartsOfSpeech != null && typeof prefs.showPartsOfSpeech !== 'boolean')) {
@@ -1535,6 +1549,7 @@
       item = history[i];
       var error = 'Invalid practice history at entry ' + (i + 1) + '.';
       if (!item || typeof item !== 'object' || isList(item) || !Object.keys(item).length) { return error; }
+      if (item.mode != null && MODES.indexOf(item.mode) < 0) { return error; }
       for (j = 0; j < numbers.length; j++) {
         value = item[numbers[j]];
         if (value != null && (typeof value !== 'number' || !isFinite(value) || value < 0)) { return error; }
@@ -1590,6 +1605,12 @@
       return { ok: false, error: 'Backup version ' + version + ' is newer than this app supports.' };
     }
     var current = wrapped || (Number(candidate.version) === STORAGE_VERSION && has(candidate, 'quizzes'));
+    // Validate before normalization can turn a future edition into a first install.
+    var prefs = candidate.settings || {};
+    if ((has(prefs, 'bookEdition') && prefs.bookEdition !== 1 && prefs.bookEdition !== 2) ||
+        (has(prefs, 'qz1SentencesEdition') && prefs.qz1SentencesEdition !== 1)) {
+      return { ok: false, error: 'Unsupported vocabulary edition. Keep the original file for recovery.' };
+    }
     var source = current ? 'vocatech-backup' : 'legacy';
     if (current && !candidate.quizzes && !candidate.vocabulary) {
       return { ok: false, error: 'Backup has no quiz data.' };
@@ -1609,6 +1630,9 @@
       quizzes: quizzes, history: candidate.history, missed: candidate.missed,
       settings: candidate.settings, pausedSession: candidate.pausedSession
     });
+    if (current && candidate.pausedSession && !st.pausedSession) {
+      return { ok: false, error: 'Paused practice has no resumable entries.' };
+    }
     if (!current) {
       // Legacy lists can omit QZ1 entirely. On first load there is no live state to inherit.
       if (!has(quizzes, 'QZ1')) {
@@ -1630,6 +1654,8 @@
       }
       for (j = 0; j < q.length; j++) {
         counts.total++;
+        // Book positions prove installation even when the marker was lost.
+        if (!st.settings.bookEdition && q[j].bookNumber) { st.settings.bookEdition = 2; }
         if (q[j].status === 'archived') { counts.archived++; }
       }
     }

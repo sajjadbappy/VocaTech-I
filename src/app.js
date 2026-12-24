@@ -3361,12 +3361,14 @@
     if (initialChanged && !fresh && !accountId && !protectStoredData) {
       try {
         var original = studyStorage().getItem(STORAGE_KEY);
-        if (original && !studyStorage().getItem('vocatech_before_upgrade_v2')) {
+        var previous = studyStorage().getItem('vocatech_before_upgrade_v2');
+        if (original && previous !== original) {
+          if (previous !== null) { throw new Error('Previous upgrade copy already exists.'); }
           studyStorage().setItem('vocatech_before_upgrade_v2', original);
         }
       } catch (err) {
         protectStoredData = true;
-        showStorageWarning('Could not preserve the original data. Export JSON before leaving. Changes are in memory only.');
+        showStorageWarning('Could not save a separate upgrade copy. Changes are in memory only. Export JSON in Settings and confirm an import to replace the saved data.');
       }
     }
     if (initialChanged) { saveState(fresh); }

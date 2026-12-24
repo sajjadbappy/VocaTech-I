@@ -100,6 +100,50 @@ const fresh = core.createDefaultState();
 core.installBook(fresh);
 const all = Object.values(fresh.quizzes).flat();
 assert.equal(all.length,899);
+assert.equal(new Set(all.map(w => w.word)).size, 893);
+const rows = context.VocaBook.quizzes.flatMap((words, i) => {
+  const quiz = `QZ${i+1}`;
+  return words.map((word, j) => {
+    const item = fresh.quizzes[quiz][j];
+    assert.equal(item.word, word);
+    return [quiz, item.id, item.bookNumber, item.word];
+  });
+});
+const sha256 = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
+assert.equal(sha256(JSON.stringify(rows)), '4bf37089491a3d69ba36f047940f12a1f53e00f2f020bc3ffb17dc7a2d5fb323');
+assert.equal(sha256(fs.readFileSync(path.join(root, 'src/book.js'), 'utf8').replace(/\r\n/g, '\n')),
+  'f37eb90ef863e71f7149bae7d83ed303fdb643b074c50979cc3f1f1a67b2a4c6');
+
+// Unsupported markers must never become a first installation during startup.
+const partial = core.clone(fresh);
+core.deleteWord(partial, 'QZ86', 'QZ86- 4');
+for (const edition of [99, 0, null, '2', false]) {
+  const backup = core.exportBackupObject(partial);
+  backup.data.settings.bookEdition = edition;
+  for (const input of [backup, backup.data]) {
+    assert.equal(core.validateAndNormalizeImport(input, null).ok, false, `edition ${edition}`);
+  }
+}
+for (const field of ['bookEdition', 'qz1SentencesEdition']) {
+  assert.equal(core.validateAndNormalizeImport({words:['abash'], settings:{[field]:99}}, null).ok, false);
+}
+for (const mutate of [
+  s => s.settings.qz1SentencesEdition = 2,
+  s => s.settings.quizNames = {QZ1: 42},
+  s => s.quizzes.QZ1[0].bookNumber = 'invalid',
+  s => s.history = [{mode:'unknown'}],
+  s => s.pausedSession = {queue:[{quizId:'QZ86',wordId:'QZ86- 4'}]}
+]) {
+  const input = core.clone(partial);
+  mutate(input);
+  assert.equal(core.validateAndNormalizeImport(input, null).ok, false);
+}
+delete partial.settings.bookEdition;
+const unmarked = core.validateAndNormalizeImport(partial, null);
+assert.ok(unmarked.ok);
+core.installBook(unmarked.state);
+assert.equal(unmarked.state.quizzes.QZ86.length, 3);
+console.log('Passed ordered ID digest and damaged record safeguards');
 for(const w of all){
  assert.ok(w.meaning.trim() && w.example.toLowerCase().includes(w.word.toLowerCase()), w.word);
  assert.ok(core.dictionaryEntry(w.word).parts.length,w.word);
