@@ -11,14 +11,7 @@
   function studyStorage() { return window.localStorage; }
   var TEXT_SCALES = [0.92, 1, 1.08, 1.16];
   var THEME_COLORS = { light: '#ffffff', dark: '#0b1220', sepia: '#fffaf0' };
-  var VIEW_TITLES = {
-    practice: 'Practice',
-    vocabulary: 'Vocabulary',
-    archive: 'Mastered Archive',
-    progress: 'Progress',
-    search: 'Search',
-    settings: 'Settings'
-  };
+  var VIEWS = ['practice', 'vocabulary', 'progress', 'archive', 'settings'];
 
   var state = null;
   var protectStoredData = false;
@@ -93,7 +86,7 @@
       throw new Error(res.error);
     } catch (e2) {
       protectStoredData = true;
-      showStorageWarning('Saved data could not be loaded. Your original data is untouched. Changes are temporary until you import a valid backup in Settings. ' + e2.message);
+      showStorageWarning('Saved data could not be loaded. Your original data is untouched. Changes are temporary. Download the original in Settings before importing a valid backup.');
     }
     return null;
   }
@@ -1191,11 +1184,10 @@
   function renderSearchResults(prefix, normalListId) {
     var resultsEl = $(prefix + '-search-results');
     var listEl = $(normalListId);
-    var countEl = $(prefix === 'global' ? 'global-search-results-count' : prefix + '-results-count');
+    var countEl = $(prefix + '-results-count');
     if (!resultsEl) { return; }
     var opts = readSearchControls(prefix);
     var active = !!(trimInput(opts.query) || opts.quizId || opts.partOfSpeech || opts.mastery || opts.missingMeaning || opts.missingExample);
-    if (prefix === 'global') { $('global-search-empty').classList.toggle('hidden', active); }
     if (!active) {
       resultsEl.innerHTML = '';
       resultsEl.classList.add('hidden');
@@ -1249,11 +1241,7 @@
     ['quiz', 'part', 'mastery'].forEach(function (key) { $(prefix + '-filter-' + key).value = ''; });
   }
 
-  function renderGlobalSearch() {
-    renderSearchResults('global', null);
-  }
-
-  function bindSearchEvents(prefix, normalListId, refreshFn) {
+  function bindSearchEvents(prefix, normalListId) {
     populateSearchFilters(prefix);
     $(prefix + '-filters').addEventListener('change', refresh);
     var input = $(prefix + '-search-input');
@@ -1262,8 +1250,7 @@
     var me = $(prefix + '-filter-missing-example');
     var resultsEl = $(prefix + '-search-results');
     function refresh() {
-      if (refreshFn) { refreshFn(); }
-      else { renderSearchResults(prefix, normalListId); }
+      renderSearchResults(prefix, normalListId);
     }
     if (input) { input.addEventListener('input', refresh); }
     if (mm) { mm.addEventListener('change', refresh); }
@@ -1602,7 +1589,6 @@
     renderVocabulary();
     renderArchive();
     renderProgress();
-    renderGlobalSearch();
   }
 
   // ---------- Mastery modal ----------
@@ -2100,7 +2086,7 @@
     closeModal();
     state = res.state;
     populateQuizSelects();
-    ["global","archive"].forEach(function(prefix){if($(prefix+"-filters"))populateSearchFilters(prefix);});
+    ['vocab', 'archive'].forEach(populateSearchFilters);
     protectStoredData = false;
     unsaved = false;
     updateLocalStatus();
@@ -2483,8 +2469,6 @@
     var standalone = isStandaloneDisplay();
     var canPrompt = !!installPrompt;
     var ios = isIosDevice();
-    var headerBtn = $('btn-install-app');
-    if (headerBtn) { headerBtn.classList.toggle('hidden', !canPrompt || standalone); }
     var settingsBtn = $('settings-install-app');
     if (settingsBtn) {
       var showSettingsBtn = !standalone && (canPrompt || ios);
@@ -2493,21 +2477,8 @@
     }
     var status = $('app-status-text');
     if (status) {
-      if (standalone) {
-        status.textContent = 'VocaTech I is installed. Study works offline.';
-      } else if (canPrompt) {
-        status.textContent = 'Install VocaTech I for a full-screen app experience with its own icon. It opens instantly and works offline — your data remains on this device.';
-      } else if (ios) {
-        status.textContent = 'On iPhone or iPad, tap Share then Add to Home Screen to install VocaTech I and use it offline.';
-      } else {
-        status.textContent = 'VocaTech I works offline and can be installed from your browser menu (Install app or Add to Home screen). Your data stays on this device.';
-      }
-    }
-    var badge = $('app-offline-badge');
-    if (badge) {
-      if (standalone) { badge.textContent = 'Installed app'; }
-      else if (isOfflineReady()) { badge.textContent = 'Offline ready'; }
-      else { badge.textContent = 'Local only'; }
+      status.textContent = isOfflineReady() ? 'Practice is available offline on this device.' :
+        'Offline access is not confirmed. Keep a JSON backup of your progress.';
     }
   }
 
@@ -2585,7 +2556,8 @@
     try { hash = String(window.location.hash || '').replace(/^#\/?/, '').toLowerCase(); } catch (e) { hash = ''; }
     try { param = String(new URLSearchParams(window.location.search).get('view') || '').toLowerCase(); } catch (e2) { param = ''; }
     var wanted = hash || param;
-    return ['practice', 'vocabulary', 'archive', 'progress', 'search', 'settings'].indexOf(wanted) >= 0 ? wanted : null;
+    if (wanted === 'search') { return 'vocabulary'; }
+    return VIEWS.indexOf(wanted) >= 0 ? wanted : null;
   }
 
   function commandItems() {
@@ -2599,9 +2571,8 @@
     var views = [
       ['practice', 'Practice', 'play', 'Type continuously with instant auto-advance'],
       ['vocabulary', 'Vocabulary', 'vocabulary', 'Browse the 899 Word Smart I entries'],
-      ['archive', 'Mastered Archive', 'archive', 'Review and export mastered words'],
       ['progress', 'Progress', 'progress', 'Stats, calendar, graphs, and history'],
-      ['search', 'Search', 'search', 'Find words across every quiz'],
+      ['archive', 'Mastered Archive', 'archive', 'Review and export mastered words'],
       ['settings', 'Settings', 'settings', 'Appearance, preferences, and data']
     ];
     var i;
@@ -2626,10 +2597,9 @@
       var input = $('quick-word');
       if (input) { input.focus(); }
     }, true);
-    add('global-search', 'Practice', 'Search all quizzes', 'Jump to the global search view', 'search', 'find word global lookup', function () {
-      showView('search');
-      var input = $('global-search-input');
-      if (input) { input.focus(); }
+    add('search', 'Vocabulary', 'Search all quizzes', 'Find a word in Vocabulary', 'search', 'find word global lookup', function () {
+      showView('vocabulary');
+      $('vocab-search-input').focus();
     }, false);
     add('export-json', 'Data', 'Export JSON backup', 'Download a complete local backup', 'download', 'save backup export json data', function () { exportJsonBackup(); }, true);
     add('export-docx', 'Data', 'Download Mastered Archive (.docx)', 'Editable Word document of archived words', 'doc', 'word docx export archive download', function () { exportArchiveDocx(); }, false);
@@ -2893,10 +2863,7 @@
     if (scaleReset) { scaleReset.addEventListener('click', function () { setTextScale(1); }); }
     if (scaleUp) { scaleUp.addEventListener('click', function () { changeTextScale(1); }); }
 
-    var installBtns = [$('btn-install-app'), $('settings-install-app')];
-    for (i = 0; i < installBtns.length; i++) {
-      if (installBtns[i]) { installBtns[i].addEventListener('click', promptInstall); }
-    }
+    $('settings-install-app').addEventListener('click', promptInstall);
 
     var trigger = $('btn-command-palette');
     if (trigger) { trigger.addEventListener('click', toggleCommandPalette); }
@@ -3010,14 +2977,16 @@
     currentView = view;
     syncViewLocation(view, !initialRouteSynced);
     initialRouteSynced = true;
-    var views = ['practice', 'vocabulary', 'archive', 'progress', 'search', 'settings'];
     var i;
-    for (i = 0; i < views.length; i++) {
-      $('view-' + views[i]).classList.toggle('hidden', views[i] !== view);
+    for (i = 0; i < VIEWS.length; i++) {
+      $('view-' + VIEWS[i]).classList.toggle('hidden', VIEWS[i] !== view);
     }
     var tabs = document.querySelectorAll('#main-nav .tab');
     for (i = 0; i < tabs.length; i++) {
-      tabs[i].classList.toggle('active', tabs[i].getAttribute('data-view') === view);
+      var active = tabs[i].getAttribute('data-view') === view;
+      tabs[i].classList.toggle('active', active);
+      if (active) { tabs[i].setAttribute('aria-current', 'page'); }
+      else { tabs[i].removeAttribute('aria-current'); }
     }
     if (view === 'practice') {
       if (!session) {
@@ -3032,10 +3001,6 @@
       renderArchive();
     } else if (view === 'progress') {
       renderProgress();
-    } else if (view === 'search') {
-      renderGlobalSearch();
-      var searchInput = $('global-search-input');
-      if (searchInput) { searchInput.focus(); }
     } else if (view === 'settings') {
       renderSettings();
       renderRecovery();
@@ -3049,7 +3014,6 @@
     renderVocabulary();
     renderArchive();
     renderProgress();
-    renderGlobalSearch();
     renderSettings();
     if (!session) {
       renderPracticeIdleMessage();
@@ -3106,7 +3070,11 @@
       renderPracticeIdleMessage();
     });
     $('entry-category').addEventListener('change', function(){ $('vocab-quiz-select').value=this.value; $('vocab-quiz-select').dispatchEvent(new Event('change')); });
-    function refreshCategories(){ populateQuizSelects(); ['global','archive','vocab'].forEach(function(prefix){ if($(prefix+'-filters')) populateSearchFilters(prefix); }); renderAll(); }
+    function refreshCategories() {
+      populateQuizSelects();
+      ['vocab', 'archive'].forEach(populateSearchFilters);
+      renderAll();
+    }
     $('category-new').addEventListener('click', function(){
       var name=window.prompt('New category name (optional):',''); if(name===null)return;
       var max=core.getQuizIds(state).reduce(function(n,k){return Math.max(n, /^QZ\d+$/.test(k)?Number(k.slice(2)):0);},0);
@@ -3177,8 +3145,6 @@
     });
     bindSearchEvents('archive', 'archive-list');
 
-    // Global Search (near Settings): one field across Vocabulary and Mastered Archive.
-    bindSearchEvents('global', null, renderGlobalSearch);
 
     // Progress / calendar
     $('btn-cal-prev').addEventListener('click', function () { changeCalendarMonth(-1); });
@@ -3207,7 +3173,6 @@
       saveState();
       renderVocabulary();
       renderArchive();
-      renderGlobalSearch();
     });
     $('settings-quiz-select').addEventListener('change', function () {
       var quizId = core.normalizeQuizKey(this.value);

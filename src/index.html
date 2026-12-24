@@ -30,16 +30,15 @@
             </span>
             <div class="brand-copy">
                 <span class="logo">VocaTech I</span>
-                <span class="tagline">Word Smart I · local-first typing · v1.3</span>
+                <span class="tagline">Word Smart I · Typing practice</span>
             </div>
         </div>
 
         <nav class="tabs" id="main-nav" aria-label="Main views">
             <button type="button" class="tab active" data-view="practice">Practice</button>
             <button type="button" class="tab" data-view="vocabulary">Vocabulary</button>
-            <button type="button" class="tab" data-view="archive">Mastered Archive</button>
             <button type="button" class="tab" data-view="progress">Progress</button>
-            <button type="button" class="tab" data-view="search">Search</button>
+            <button type="button" class="tab" data-view="archive">Archive</button>
             <button type="button" class="tab" data-view="settings">Settings</button>
         </nav>
 
@@ -49,7 +48,6 @@
                 <span class="cmd-trigger-text">Jump to…</span>
                 <kbd class="cmd-trigger-kbd">Ctrl K</kbd>
             </button>
-            <button type="button" id="btn-install-app" class="btn install-btn hidden" title="Install VocaTech I as an app">Install app</button>
             <div class="clock-box" title="Local time">
                 <span id="clock-time" class="clock-time">--:--:-- --</span>
                 <span id="clock-date" class="clock-date">----------</span>
@@ -291,29 +289,6 @@
             </div>
         </section>
 
-        <!-- ===================== SEARCH ===================== -->
-        <section id="view-search" class="view hidden">
-            <div class="view-head">
-                <div class="view-head-copy">
-                    <h2>Search across all quizzes</h2>
-                    <p class="sub">Find words by spelling, meaning, word ID, synonym, antonym or personal note. Combine filters with or without a search term.</p>
-                </div>
-            </div>
-            <div class="card search-card" id="global-search-card">
-                <div class="card-head">
-                    <h3>Find a word anywhere</h3>
-                    <span id="global-search-results-count" class="muted"></span>
-                </div>
-                <div class="search-bar">
-                    <input id="global-search-input" type="search" class="input" placeholder="Search word, meaning, or word ID across all quizzes..." autocomplete="off" spellcheck="false" aria-label="Search word, meaning, or word ID across all quizzes">
-                    <button type="button" id="global-search-clear" class="btn">Clear</button>
-                </div>
-                <div id="global-filters" class="search-filters"></div>
-                <div id="global-search-empty" class="empty-state">Type a search term or choose a filter to see matching words.</div>
-                <div id="global-search-results" class="search-results hidden"></div>
-            </div>
-        </section>
-
         <!-- ===================== SETTINGS ===================== -->
         <section id="view-settings" class="view hidden">
             <div class="view-head">
@@ -448,7 +423,7 @@
 
             <div class="card settings-section" id="settings-data">
                 <h3>Data Management</h3>
-                <p class="sub small">Back up or restore your saved data, or reset your tracked statistics.</p>
+                <p class="sub small">Your data stays in this browser. Export a JSON backup before switching devices or clearing site data.</p>
                 <div class="settings-data-actions">
                     <button type="button" id="settings-export-json" class="btn">Export JSON backup</button>
                     <button type="button" id="settings-import-json" class="btn">Import backup</button>
@@ -482,7 +457,6 @@
                 </div>
                 <div class="app-status-actions">
                     <button type="button" id="settings-install-app" class="btn primary">Install app</button>
-                    <span id="app-offline-badge" class="pill">Local only</span>
                 </div>
             </div>
         </section>
