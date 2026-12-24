@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>VocaTech I — Local-First Vocabulary Typing</title>
     <meta name="description" content="VocaTech I — a local-first vocabulary typing studio for Word Smart I. Works offline on phone, tablet, and desktop.">
-    <meta name="theme-color" id="meta-theme-color" content="#ffffff">
+    <meta name="theme-color" id="meta-theme-color" content="#fcfcf9">
     <meta name="color-scheme" content="light dark">
     <meta name="application-name" content="VocaTech I">
     <meta name="mobile-web-app-capable" content="yes">
@@ -13,6 +13,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="VocaTech I">
     <meta name="format-detection" content="telephone=no">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,16 +25,12 @@
 
     <header class="app-header">
         <div class="brand">
-            <span class="logo-mark" aria-hidden="true">
-                <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
-                    <path d="M8 7.5 16 24.5 24 7.5" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-                    <path d="M12 25.5h8" stroke="#fff" stroke-opacity=".7" stroke-width="2.4" stroke-linecap="round"/>
-                </svg>
-            </span>
-            <div class="brand-copy">
-                <span class="logo">VocaTech I</span>
-                <span class="tagline">Word Smart I · Typing practice</span>
-            </div>
+            <svg class="logo-mark" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
+                <path d="M2 8c6 0 12 2 16.8 7v20C14 30 8 28 2 28Z"/>
+                <path d="M38 8c-6 0-12 2-16.8 7v20C26 30 32 28 38 28Z"/>
+                <path d="M9 3q8 1 11 8Q25 4 31 3v4q-6 1-11 6Q14 8 9 7Z" opacity=".65"/>
+            </svg>
+            <span class="logo">VocaTech I</span>
         </div>
 
         <nav class="tabs" id="main-nav" aria-label="Main views">
@@ -45,13 +44,12 @@
         <div class="header-tools">
             <button type="button" id="btn-command-palette" class="cmd-trigger" aria-label="Open command palette (Ctrl+K)" title="Command palette (Ctrl+K)">
                 <span class="cmd-trigger-icon" aria-hidden="true"></span>
-                <span class="cmd-trigger-text">Jump to…</span>
                 <kbd class="cmd-trigger-kbd">Ctrl K</kbd>
             </button>
-            <div class="clock-box" title="Local time">
-                <span id="clock-time" class="clock-time">--:--:-- --</span>
-                <span id="clock-date" class="clock-date">----------</span>
-            </div>
+            <button type="button" class="icon-button" id="toggle-theme" aria-label="Switch to dark theme">
+                <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></svg>
+                <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+            </button>
         </div>
     </header>
 
@@ -61,7 +59,7 @@
             <div class="view-head">
                 <div class="view-head-copy">
                     <h2>Practice</h2>
-                    <p class="sub">Type continuously — the prompt advances the instant it matches exactly. Accuracy comes first.</p>
+                    <p class="sub">Choose a quiz and a typing mode to begin.</p>
                 </div>
                 <div class="practice-controls">
                     <label class="field"><span>Quiz</span><select id="practice-quiz-select"></select></label>
@@ -121,56 +119,176 @@
         <!-- ===================== VOCABULARY ===================== -->
         <section id="view-vocabulary" class="view hidden">
             <div class="reader-head">
-                <div><span class="reader-collection">Word Smart I</span><h2>Vocabulary</h2></div>
-                <label class="field"><span>Quiz</span><select id="vocab-quiz-select"></select></label>
+                <h2>Vocabulary</h2>
+                <div class="reader-actions">
+                    <button type="button" id="reader-add" class="btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add word</button>
+                    <button type="button" id="reader-practice" class="btn primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6 5a1.4 1.4 0 0 1 2.1-1.2l12 7a1.4 1.4 0 0 1 0 2.4l-12 7A1.4 1.4 0 0 1 6 19Z"/></svg>Practice quiz</button>
+                </div>
             </div>
-            <div id="vocab-count" class="reader-count"></div>
-            <div class="card search-card" id="vocab-search-card">
-                <div class="card-head">
-                    <h3>Find a word across all quizzes</h3>
-                    <span id="vocab-results-count" class="muted"></span>
+            <div class="reader-layout">
+              <div id="vocab-search-card">
+                <div class="reader-search">
+                    <label class="search-box">
+                        <span class="cmd-trigger-icon" aria-hidden="true"></span>
+                        <input id="vocab-search-input" type="search" class="input" placeholder="Search all words…" autocomplete="off" spellcheck="false" aria-label="Search words, meanings or word IDs across all quizzes">
+                    </label>
+                    <button type="button" id="vocab-filter-toggle" class="btn" aria-controls="vocab-filter-panel" aria-expanded="false">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg>Filters
+                    </button>
                 </div>
-                <div class="search-bar">
-                    <input id="vocab-search-input" type="search" class="input" placeholder="Search word, meaning, or word ID across all quizzes..." autocomplete="off" spellcheck="false" aria-label="Search word, meaning, or word ID across all quizzes">
-                    <button type="button" id="vocab-search-clear" class="btn">Clear</button>
-                </div>
-                <div class="filter-row">
+                <div class="filter-row hidden" id="vocab-filter-panel">
                     <div id="vocab-filters" class="search-filters"></div>
                     <label class="filter-check"><input type="checkbox" id="vocab-filter-missing-meaning"> Missing meaning</label>
                     <label class="filter-check"><input type="checkbox" id="vocab-filter-missing-example"> Missing example</label>
                 </div>
-                <div id="vocab-search-results" class="search-results hidden"></div>
+                <div id="vocab-results-bar" class="hidden">
+                    <span id="vocab-results-count" class="muted" role="status"></span>
+                    <button type="button" id="vocab-search-clear" class="btn small-btn">Clear all</button>
+                </div>
+                <div id="quiz-toolbar">
+                    <label class="quiz-picker">
+                        <span id="quiz-label"></span>
+                        <select id="vocab-quiz-select" aria-label="Choose quiz"></select>
+                    </label>
+                    <span id="vocab-count" class="reader-count"></span>
+                    <div class="quiz-arrows">
+                        <button type="button" id="quiz-prev" class="icon-button" aria-label="Previous quiz"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+                        <button type="button" id="quiz-next" class="icon-button" aria-label="Next quiz"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+                    </div>
+                </div>
+              </div>
+              <aside id="quiz-reading" aria-label="Quiz resources">
+                <button id="read-story" class="story-card" type="button" aria-haspopup="dialog">
+                    <svg class="story-art" viewBox="0 0 400 218" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="sky" x2="0" y2="1">
+                                <stop stop-color="#bcdccf"/><stop offset="1" stop-color="#fff0cb"/>
+                            </linearGradient>
+                            <linearGradient id="lake" x2="0" y2="1">
+                                <stop stop-color="#c2d9bc"/><stop offset="1" stop-color="#68a79b"/>
+                            </linearGradient>
+                            <filter id="paper" x="0" y="0" width="100%" height="100%">
+                                <feTurbulence type="fractalNoise" baseFrequency=".52" numOctaves="3" stitchTiles="stitch"/>
+                                <feColorMatrix type="saturate" values="0"/>
+                            </filter>
+                            <path id="pine" d="M0 0l-4 14 2-1-5 12 3-1-5 13 4-2-7 13 5-2-7 14 13-4v10h2V56l12 4-6-14 5 2-7-14 4 3-5-13 3 1-5-12 2 1Z"/>
+                            <g id="marsh">
+                                <path d="M0 0Q-1-47-24-82-6-68 5-23 4-83 18-98 8-47 12-10 23-61 44-68 23-48 18 0M-5 0Q-4-28-42-54-31-53-15-40L-33-85Q-17-72-1-16L-2-70Q8-39 5 0"/>
+                                <path d="M6-9Q6-75-7-104M22 0Q32-35 32-72" stroke="currentColor" stroke-width="2" fill="none"/>
+                                <path d="M-6-98l-5-20M32-67l1-14" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+                            </g>
+                        </defs>
+                        <path fill="url(#sky)" d="M0 0h400v136H0z"/>
+                        <circle cx="100" cy="64" r="37" fill="#f7bf6e"/>
+                        <path fill="#fff7dc" opacity=".85" d="M22 52q13-6 24-5 12-19 29-4 17-4 24 4l21 4zm185-24 29-4q7-11 22-7 22-19 40 2 20-2 32 8zm56 26 22-4q12-9 26-3 9-12 24 0 15-2 25 6z"/>
+                        <path d="M0 85Q30 57 74 76L127 95Q156 87 173 74Q196 61 214 73Q233 79 253 70L291 55Q305 49 320 57L400 91V135H0" fill="#9dbbac"/>
+                        <path d="M0 64Q29 62 60 83T153 108Q191 95 236 91Q275 90 305 72L347 56Q368 50 400 35V135H0" fill="#679682"/>
+                        <path d="M0 80Q48 78 82 102Q117 115 137 117L0 124ZM223 118Q287 82 321 84T400 60V126Z" fill="#377666"/>
+                        <g fill="#2f6859">
+                            <use href="#pine" transform="translate(8 25) scale(1.25)"/><use href="#pine" transform="translate(32 51) scale(.84)"/>
+                            <use href="#pine" transform="translate(49 68) scale(.62)"/><use href="#pine" transform="translate(65 78) scale(.53)"/>
+                            <use href="#pine" transform="translate(294 75) scale(.55)"/><use href="#pine" transform="translate(314 70) scale(.64)"/>
+                            <use href="#pine" transform="translate(333 48) scale(.92)"/><use href="#pine" transform="translate(367 19) scale(1.4)"/>
+                        </g>
+                        <g fill="#184f46">
+                            <use href="#pine" transform="translate(398 -10) scale(2.1)"/><use href="#pine" transform="translate(360 51) scale(1.12)"/>
+                            <use href="#pine" transform="translate(337 75) scale(.75)"/><use href="#pine" transform="translate(313 89) scale(.5)"/>
+                            <use href="#pine" transform="translate(12 57) scale(1.13)"/><use href="#pine" transform="translate(35 81) scale(.67)"/>
+                            <path d="M0 100Q45 98 80 116L0 128Zm246 18q110-12 154-43v54Z"/>
+                        </g>
+                        <path fill="url(#lake)" d="M0 118q90-5 180-2t220-1v103H0Z"/>
+                        <path fill="#357868" opacity=".65" d="m0 118 94 2-36 4 28 3-53 2 20 4-53 6zm400-3-135 5 57 3-34 3 58 5-25 5 79 4Z"/>
+                        <path d="M111 118H62l29 4-19 3 47 1-16-4 24-1Zm-42 15h48m-30 4h43m-73 8h42m-12 7h34m-42 8h22m-30 14h44m-3 10H86m40 9H68m226-45h51m-70 34h32m-21 12h42" stroke="#f5edbf" stroke-width="2" fill="#f5edbf" stroke-linecap="round"/>
+                        <g fill="none" stroke="#2d5c52" stroke-linecap="round" stroke-width="1.8">
+                            <path d="M216 41q6-1 10 5 2-7 10-9m8 17q5 0 7 4 2-5 8-5m-116-30q4 0 6 3 1-4 5-5"/>
+                        </g>
+                        <g class="goose">
+                            <path fill="#367969" d="M116 170q40-17 188-4l-67 4 38 4-127 2 33-4Z"/>
+                            <path d="M167 165c-29-4-37-27-24-45 11-15 31-26 23-36-4-5-17 0-23-6-8-7-3-21 9-25 23-8 42 8 44 28 1 19-16 30-12 42 3 10 22-7 47-5 25 2 42 16 73 4-3 10-13 20-22 24l10-2c-13 16-31 20-47 21Z" fill="#fff9e7" stroke="#405d51" stroke-width="1.3"/>
+                            <path fill="#d9ddc6" d="M155 82c45-9 6 34 3 47-5 21 30 16 52 12l78-10-11 14 10 1q-18 18-45 18h-69q-31-11-17-35c10-18 42-43-1-47Z"/>
+                            <path fill="#f7f1db" stroke="#829686" stroke-width="1.2" d="M177 146q19-34 60-21 25 9 49 8-7 9-24 10l10 3q-13 7-31 6l5 4q-32 9-55-2"/>
+                            <path fill="none" stroke="#b7bda6" stroke-width="1.4" stroke-linecap="round" d="M201 142q9-9 26-6t33 2m-43 6q10-2 24 1m-59-79q12 19-4 39"/>
+                            <path fill="#e8903c" stroke="#975829" stroke-width="1" d="M141 67q-6 7-22 9c-2 5 17 8 28 0Z"/>
+                            <path d="m121 78 24-3" stroke="#9b5528"/>
+                            <circle cx="155" cy="66" r="3.4" fill="#203d34"/><circle cx="154" cy="65" r=".9" fill="white"/>
+                            <path d="M150 52l-4-21 12 10 7-16 6 17 14-9-7 22q-14-6-28-3Z" fill="#f2b547" stroke="#a16c25" stroke-width="1.3" stroke-linejoin="round"/>
+                            <path d="M150 48q15-3 29 3" stroke="#ffeb95" stroke-width="2.6" fill="none"/>
+                            <g fill="#dc902d"><circle cx="145" cy="30" r="2.7"/><circle cx="165" cy="25" r="2.8"/><circle cx="186" cy="32" r="2.7"/></g>
+                            <path fill="#b87c22" d="m165 38 3 5-3 3-3-4Z"/>
+                        </g>
+                        <g class="sailboat">
+                            <path d="M149 146h95l-14 14h-66Z" fill="#8b5738"/>
+                            <path d="M199 145V46" stroke="#58482e" stroke-width="3"/>
+                            <path d="m193 55-47 84h47zm12 22 33 62h-33Z" fill="#fff7dd"/>
+                            <path d="M198 47v13l-26-7Z" fill="#d67538"/>
+                        </g>
+                        <path d="M128 164h142m-132 5h58m17 0h80m-144 10h91m-60 8h42m17-3h18" fill="none" stroke="#edeccc" stroke-width="2.4" stroke-linecap="round"/>
+                        <path d="M67 186h58m-99 5h53m35 12h78m8-11h49m-41 19h104m-30-44h80" fill="none" stroke="#35786d" stroke-width="2" opacity=".7"/>
+                        <g fill="#296951" color="#744f2e">
+                            <use href="#marsh" transform="translate(46 220) scale(.69 .8)"/>
+                            <use href="#marsh" transform="translate(358 228) scale(-.84 .94)"/>
+                        </g>
+                        <path d="M0 153q24 6 59 49 49-13 93 16H0zm400 4q-42 24-51 43-45-8-86 18h137z" fill="#275d49"/>
+                        <g fill="#123f38" color="#3e4931">
+                            <use href="#marsh" transform="translate(9 228) scale(1.24 1.17)"/>
+                            <use href="#marsh" transform="translate(394 222) scale(-1.12 1.32)"/>
+                            <use href="#marsh" transform="translate(327 228) scale(-.63 .55)"/>
+                            <use href="#marsh" transform="translate(79 225) scale(.6 .46)"/>
+                        </g>
+                        <path fill="#9da84f" d="M18 218q-7-22-21-38 25 10 26 38 2-30 27-41-20 20-21 41m308 0q7-27 38-41-22 19-30 41m32 0q-2-37 24-54-17 26-17 54M85 218q12-19 35-18-14 2-25 18"/>
+                        <path filter="url(#paper)" opacity=".22" style="mix-blend-mode:multiply" d="M0 0h400v218H0Z"/>
+                    </svg>
+                    <span class="story-info">
+                        <span class="story-eyebrow">Memory story</span>
+                        <span id="story-title"></span>
+                        <span class="story-link">Read story <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span>
+                    </span>
+                </button>
+                <dialog id="story-dialog" class="book-reading" aria-labelledby="story-heading">
+                    <form method="dialog"><button aria-label="Close story" class="icon-button">×</button></form>
+                    <h2 id="story-heading"></h2>
+                    <p class="story-copy" id="story-copy"></p>
+                </dialog>
+                <dialog id="usage-dialog" class="book-reading" aria-labelledby="usage-title">
+                    <form method="dialog"><button aria-label="Close notes" class="icon-button">×</button></form>
+                    <h2 id="usage-title">Usage notes</h2>
+                    <div id="usage-notes"></div>
+                </dialog>
+              </aside>
+              <div class="reader-words">
+                  <div id="vocab-search-results" class="search-results hidden"></div>
+                  <div id="vocab-list" class="reader-list"></div>
+              </div>
+              <div class="reader-links">
+                <button type="button" id="read-usage" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8"/><path d="m9 15 1-4L19 2l3 3-9 9Z"/></svg>Usage notes</button>
+                <button type="button" id="read-sources" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16m4-16v16m5-16 1 4 3 12m0-16 4 15"/></svg>Dictionary sources</button>
+                <dialog id="sources-dialog" class="book-reading" aria-label="Vocabulary and dictionary sources">
+                    <form method="dialog"><button aria-label="Close sources" class="icon-button">×</button></form>
+                    <div id="book-notes"></div>
+                </dialog>
+              </div>
             </div>
-            <div id="quiz-reading" class="book-reading"></div>
-            <div id="vocab-list" class="reader-list"></div>
-            <details class="book-reading">
-                <summary>About the vocabulary and dictionary sources</summary>
-                <div id="book-notes"></div>
-            </details>
         </section>
 
         <!-- ===================== ARCHIVE ===================== -->
         <section id="view-archive" class="view hidden">
             <div class="view-head">
                 <div class="view-head-copy">
-                    <h2>Mastered Archive</h2>
-                    <p class="sub">Words leave active practice automatically after 3 clean mastery passes. Their quiz, number, meaning, and example are preserved.</p>
+                    <h2>Archive</h2>
+                    <p class="sub">Words move here after three clean mastery passes.</p>
                 </div>
                 <div class="archive-actions">
-                    <button type="button" id="btn-export-docx" class="btn primary">Download archive (.docx)</button>
+                    <button type="button" id="btn-export-docx" class="btn primary">Export DOCX</button>
                     <button type="button" id="btn-export-json" class="btn">Export JSON backup</button>
                     <button type="button" id="btn-import-json" class="btn">Import backup</button>
                     <input type="file" id="import-json-input" class="visually-hidden" accept=".json,application/json">
                 </div>
             </div>
             <div id="archive-msg" class="inline-msg"></div>
-            <div class="archive-note card">
-                <strong>Word document export</strong> generates a real, editable <code>.docx</code> grouped by quiz and sorted numerically (quiz ID, word, meaning, example). Exporting never changes your archive. <strong>Restore</strong> returns a word to its original quiz and number with mastery passes reset to 0/3.
-            </div>
-            <div class="card archive-practice-card" id="archive-practice-card">
+            <div class="card archive-practice-card" id="archive-practice-card" hidden>
                 <div class="card-head">
-                    <h3>Practise mastered words</h3>
-                    <span class="muted">Practice without restoring — archived status, mastery passes, quiz assignments, and IDs stay unchanged.</span>
+                    <h3>Mastered words</h3>
+                    <span class="muted">Practice keeps your mastery. Restoring a word resets it to 0/3.</span>
                 </div>
                 <div class="archive-practice-row">
                     <label class="field"><span>Archived words</span><select id="archive-practise-quiz-select"><option value="ALL">All mastered words</option></select></label>
@@ -181,15 +299,15 @@
             </div>
             <div class="card search-card" id="archive-search-card">
                 <div class="card-head">
-                    <h3>Search Mastered Archive &amp; all quizzes</h3>
+                    <h3>Search archive and all quizzes</h3>
                     <span id="archive-results-count" class="muted"></span>
                 </div>
-                <p class="sub small">Search across every quiz without changing the words&rsquo; status. Results show quiz, ID, and whether each word is active or mastered.</p>
                 <div class="search-bar">
-                    <input id="archive-search-input" type="search" class="input" placeholder="Search word, meaning, or word ID across all quizzes..." autocomplete="off" spellcheck="false">
+                    <input id="archive-search-input" type="search" class="input" placeholder="Search all words…" aria-label="Search archive and all quizzes" autocomplete="off" spellcheck="false">
                     <button type="button" id="archive-search-clear" class="btn">Clear</button>
+                    <button type="button" id="archive-filter-toggle" class="btn" aria-expanded="false" aria-controls="archive-filter-panel">Filters</button>
                 </div>
-                <div class="filter-row">
+                <div class="filter-row hidden" id="archive-filter-panel">
                     <div id="archive-filters" class="search-filters"></div>
                     <label class="filter-check"><input type="checkbox" id="archive-filter-missing-meaning"> Missing meaning</label>
                     <label class="filter-check"><input type="checkbox" id="archive-filter-missing-example"> Missing example</label>
@@ -203,8 +321,8 @@
         <section id="view-progress" class="view hidden">
             <div class="view-head">
                 <div class="view-head-copy">
-                    <h2>Progress &amp; Analytics</h2>
-                    <p class="sub">Dynamic statistics from your saved practice history, calendar, charts, and pace predictions.</p>
+                    <h2>Progress</h2>
+                    <p class="sub"><span id="clock-date"></span> · <span id="clock-time"></span></p>
                 </div>
                 <div class="progress-actions">
                     <button type="button" id="btn-recalc-progress" class="btn">Refresh stats</button>
@@ -294,7 +412,7 @@
             <div class="view-head">
                 <div class="view-head-copy">
                     <h2>Settings</h2>
-                    <p class="sub">One place for appearance, practice preferences, and data management. Changes are saved automatically.</p>
+                    <p class="sub">Preferences are saved in this browser.</p>
                 </div>
                 <div class="view-head-actions">
                     <button type="button" id="btn-shortcuts-help" class="btn">Keyboard shortcuts</button>
@@ -360,7 +478,6 @@
             </details>
             <div class="card settings-section" id="settings-appearance">
                 <h3>Appearance</h3>
-                <p class="sub small">Choose a theme. The selection applies immediately across the whole app and is remembered between sessions.</p>
                 <div class="theme-options" role="radiogroup" aria-label="Theme">
                     <label class="theme-option" data-theme-option="light">
                         <input type="radio" name="theme-preference" id="theme-light" value="light">
@@ -403,8 +520,7 @@
             </div>
 
             <div class="card settings-section" id="settings-practice">
-                <h3>Practice Preferences</h3>
-                <p class="sub small">Set the default quiz and practice mode used when you start practising or open the Vocabulary view.</p>
+                <h3>Practice preferences</h3>
                 <div class="settings-row">
                     <label class="field"><span>Default quiz</span><select id="settings-quiz-select"></select></label>
                     <label class="field"><span>Default practice mode</span>

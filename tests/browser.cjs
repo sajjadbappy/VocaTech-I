@@ -168,6 +168,29 @@ async function features(width) {
   const p = await page(width);
   await p.goto(origin+'/?view=search');
   assert.ok(await p.isVisible('#view-vocabulary'));
+  assert.equal(await p.textContent('.reader-meaning >> nth=0'),(await state(p)).quizzes.QZ1[0].meaning);
+  for (const name of ['story','usage','sources']) {
+    await p.click('#read-'+name);
+    assert.ok(await p.isVisible('#'+name+'-dialog'));
+    if (name === 'story') assert.equal(await p.textContent('#story-copy'),await p.evaluate(()=>VocaBook.stories.QZ1.text));
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('#'+name+'-dialog',{state:'hidden'});
+  }
+  await p.click('#quiz-next');
+  assert.equal(await p.inputValue('#vocab-quiz-select'),'QZ2');
+  await p.click('#quiz-prev');
+  assert.equal(await p.inputValue('#vocab-quiz-select'),'QZ1');
+  await p.click('#reader-practice');
+  await p.fill('#practice-input','aba');
+  await tab(p,'vocabulary');
+  await p.click('#reader-practice');
+  assert.equal((await state(p)).pausedSession.itemPrevInput,'aba');
+  await p.click('#btn-practice-discard');
+  await tab(p,'vocabulary');
+  await p.click('#reader-add');
+  assert.ok(await p.isVisible('#quick-word'));
+  await p.click('#toggle-theme');
+  assert.equal(await p.getAttribute('html','data-theme'),(await state(p)).settings.theme);
   const views = ['practice','vocabulary','progress','archive','settings'];
   assert.deepEqual(await p.locator('#main-nav button').allTextContents(), ['Practice','Vocabulary','Progress','Archive','Settings']);
   for (const v of views) {
@@ -231,6 +254,7 @@ async function features(width) {
     assert.equal((await state(p)).quizzes.QZ87[0].masteryPasses,i);
   }
   await p.fill('#vocab-search-input','test');
+  await p.click('#vocab-filter-toggle');
   await p.selectOption('#vocab-filter-quiz','QZ87');
   await p.selectOption('#vocab-filter-mastery','archived');
   assert.equal(await p.locator('#vocab-search-results .search-result').count(),1);

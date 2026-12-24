@@ -10,7 +10,7 @@
   // Access inside callers' try blocks: browsers can block the getter.
   function studyStorage() { return window.localStorage; }
   var TEXT_SCALES = [0.92, 1, 1.08, 1.16];
-  var THEME_COLORS = { light: '#ffffff', dark: '#0b1220', sepia: '#fffaf0' };
+  var THEME_COLORS = { light: '#fcfcf9', dark: '#15201c', sepia: '#fffaf0' };
   var VIEWS = ['practice', 'vocabulary', 'progress', 'archive', 'settings'];
 
   var state = null;
@@ -183,9 +183,9 @@
     var el = $('theme-status');
     if (!el) { return; }
     if (pref === 'system') {
-      el.textContent = 'System Default is active — currently showing the ' + resolved + ' theme to match your device setting.';
+      el.textContent = 'Following your device (' + resolved + ').';
     } else {
-      el.textContent = 'Active theme: ' + themeDisplayName(resolved) + '. Applied immediately and remembered for next time.';
+      el.textContent = 'Active theme: ' + themeDisplayName(resolved);
     }
   }
 
@@ -194,6 +194,9 @@
     var resolved = core.resolveTheme(pref, getSystemPrefersDark());
     document.documentElement.setAttribute('data-theme', resolved);
     document.documentElement.setAttribute('data-theme-preference', pref);
+    var toggle = $('toggle-theme');
+    toggle.title = 'Switch to ' + (resolved === 'dark' ? 'light' : 'dark') + ' theme';
+    toggle.setAttribute('aria-label', toggle.title);
     var meta = $('meta-theme-color');
     if (meta) { meta.setAttribute('content', THEME_COLORS[resolved] || '#ffffff'); }
     updateThemeStatus(pref, resolved);
@@ -534,10 +537,12 @@
     var quizId = $('practice-quiz-select').value || state.settings.currentQuiz;
     var mode = $('practice-mode-select').value || state.settings.mode;
     var active = buildQuizQueue(quizId, mode).length;
-    $('practice-label').textContent = 'Ready when you are';
+    $('practice-label').textContent = displayQuizLabel(quizId) + ' · ' + modeLabel(mode);
     var promptEl = $('prompt-text');
     promptEl.classList.remove('clue');
-    promptEl.textContent = 'Selected: ' + displayQuizLabel(quizId) + ' (' + active + ' active word' + (active === 1 ? '' : 's') + ') · Mode: ' + modeLabel(mode) + '. Press Start quiz to begin typing continuously. Word + Sentence shows the word, one space, and the complete example sentence as one prompt.';
+    promptEl.textContent = active + ' active word' + (active === 1 ? '' : 's') + '. ' +
+      (mode === 'recall' ? 'Type the word that matches each clue and press Enter.' :
+      'Match each prompt exactly to advance to the next word.');
     if (mode === 'story') {
       promptEl.textContent = active ? core.getStory(quizId).title + ' · Type the complete story, including punctuation. Bold words are the quiz vocabulary.' :
         'Story is available for Quick Quizzes 1–86. Choose a book quiz or another practice mode.';
@@ -1184,6 +1189,11 @@
     if (!resultsEl) { return; }
     var opts = readSearchControls(prefix);
     var active = !!(trimInput(opts.query) || opts.quizId || opts.partOfSpeech || opts.mastery || opts.missingMeaning || opts.missingExample);
+    if (prefix === 'vocab') {
+      $('vocab-results-bar').classList.toggle('hidden', !active);
+      $('quiz-toolbar').classList.toggle('hidden', active);
+    }
+    $(prefix + '-filter-toggle').classList.toggle('filtered', !!(opts.quizId || opts.partOfSpeech || opts.mastery || opts.missingMeaning || opts.missingExample));
     if (!active) {
       resultsEl.innerHTML = '';
       resultsEl.classList.add('hidden');
@@ -1239,6 +1249,10 @@
 
   function bindSearchEvents(prefix, normalListId) {
     populateSearchFilters(prefix);
+    $(prefix + '-filter-toggle').addEventListener('click', function () {
+      var closed = $(prefix + '-filter-panel').classList.toggle('hidden');
+      this.setAttribute('aria-expanded', String(!closed));
+    });
     $(prefix + '-filters').addEventListener('change', refresh);
     var input = $(prefix + '-search-input');
     var clearBtn = $(prefix + '-search-clear');
@@ -1315,13 +1329,17 @@
     $('quick-quiz-name').textContent = displayQuizLabel(quizId);
     $('restore-qz1-starters').classList.toggle('hidden', quizId !== 'QZ1' || quiz.length > 0);
     $('vocab-count').textContent = quiz.length + (quiz.length === 1 ? ' word' : ' words');
+    $('quiz-label').textContent = displayQuizLabel(quizId);
+    $('quiz-prev').disabled = select.selectedIndex <= 0;
+    $('quiz-next').disabled = select.selectedIndex === select.options.length - 1;
     var story = core.getStory(quizId);
     var notes = core.getUsageNotes(quizId);
     $('quiz-reading').hidden = !story;
-    $('quiz-reading').innerHTML = story ?
-      '<details><summary>Memory story · ' + esc(story.title) + '</summary><p class="story-copy">' +
-      bookText(story.markdown) + '</p></details>' +
-      (notes.length ? '<details><summary>Dictionary-checked usage</summary>' + bookList(notes) + '</details>' : '') : '';
+    $('read-story').classList.toggle('first-story', quizId === 'QZ1');
+    $('story-title').textContent = $('story-heading').textContent = story ? story.title : '';
+    $('story-copy').innerHTML = story ? bookText(story.markdown) : '';
+    $('read-usage').hidden = !notes.length;
+    $('usage-notes').innerHTML = notes.length ? bookList(notes) : '';
     list.innerHTML = quiz.map(function (item) { return readerRow(item, quizId); }).join('') ||
       '<p class="empty-state">This quiz has no words.</p>';
     var picker = $('manage-word');
@@ -1366,10 +1384,11 @@
   function readerRow(item, quizId) {
     var entry = core.dictionaryEntry(item.word);
     var isArchived = item.status === 'archived';
-    var parts = entry && state.settings.showPartsOfSpeech ? entry.parts.join(' · ').toLowerCase() : '';
-    var number = item.bookNumber ? '<span class="reader-number">' + item.bookNumber + '</span>' : '';
+    var parts = state.settings.showPartsOfSpeech ? (entry ? entry.parts : item.partsOfSpeech || []).join(' · ').toLowerCase() : '';
+    var number = item.bookNumber ? String(item.bookNumber).padStart(2, '0') : '';
+    var meaning = item.meaning ? '<span class="reader-meaning">' + esc(item.meaning) + '</span>' : '';
+    var badge = parts ? '<span class="reader-part" data-part="' + esc(parts) + '">' + esc(parts) + '</span>' : '';
     var detail = '';
-    if (item.meaning) { detail += '<p class="vocab-meaning">' + esc(item.meaning) + '</p>'; }
     var row = core.getTypingRowForItem(item);
     if (row) { detail += '<p class="reader-typing"><span class="sentence-label">Typing sentence</span> ' + esc(row.sentence) + '</p>'; }
     if (item.example) { detail += '<p class="reader-example"><span class="sentence-label">Example</span> ' + esc(item.example) + '</p>'; }
@@ -1392,8 +1411,9 @@
       '<button class="btn small-btn" data-action="practise">Practise word</button>' +
       '<button class="btn small-btn" data-action="mastery">Mastery (' + (item.masteryPasses || 0) + '/3)</button>';
     return '<details class="reader-row vocab-row' + (isArchived ? ' archived' : '') + '" data-quiz="' + esc(quizId) + '" data-id="' + esc(item.id) +
-      '"><summary>' + number + '<strong class="vocab-word">' + esc(item.word) + '</strong><span class="reader-part">' + esc(parts) +
-      '</span></summary><div class="reader-body">' + detail + '<p class="reader-lookups">Look up: ' + links + '</p><div class="row-actions">' +
+      '"><summary><span class="reader-number">' + number + '</span><span class="reader-entry"><strong class="vocab-word">' +
+      esc(item.word) + '</strong>' + badge + (isArchived ? '<span class="reader-part">Mastered</span>' : '') +
+      meaning + '</span></summary><div class="reader-body">' + detail + '<p class="reader-lookups">Look up: ' + links + '</p><div class="row-actions">' +
       actions + '</div></div></details>';
   }
 
@@ -1878,6 +1898,7 @@
     var list = $('archive-list');
     var groups = core.getArchivedByQuiz(state);
     populateArchivePracticeSelect();
+    $('archive-practice-card').hidden = !groups.length;
     if (!groups.length) {
       list.innerHTML = '<div class="empty-state">No mastered words yet. Open a word in Vocabulary, choose <strong>Mastery</strong> and complete 3 clean mastery passes to move a word here.</div>';
       renderSearchResults('archive', 'archive-list');
@@ -2233,11 +2254,11 @@
     var themeName = document.documentElement.getAttribute('data-theme') || 'light';
     var pal;
     if (themeName === 'dark') {
-      pal = { bg: '#111a2c', grid: '#334155', axis: '#64748b', label: '#94a3b8', empty: '#94a3b8', pointFill: '#111a2c' };
+      pal = { bg: '#1d2a25', grid: '#3b4e44', axis: '#617369', label: '#a9baaf', empty: '#a9baaf', pointFill: '#1d2a25' };
     } else if (themeName === 'sepia') {
       pal = { bg: '#fffdf7', grid: '#e6d8bd', axis: '#a08a6a', label: '#78654c', empty: '#78654c', pointFill: '#fffdf7' };
     } else {
-      pal = { bg: '#ffffff', grid: '#e2e8f0', axis: '#94a3b8', label: '#64748b', empty: '#94a3b8', pointFill: '#ffffff' };
+      pal = { bg: '#ffffff', grid: '#e3e6df', axis: '#a4b5aa', label: '#68736c', empty: '#68736c', pointFill: '#ffffff' };
     }
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = pal.bg;
@@ -2329,7 +2350,7 @@
           py = pad.top + plotH - (seg[k].v / yMax) * plotH;
           if (k === 0) { ctx.moveTo(px, py); } else { ctx.lineTo(px, py); }
         }
-        ctx.strokeStyle = opts.color || '#2563eb';
+        ctx.strokeStyle = opts.color || '#17664e';
         ctx.lineWidth = 2.5;
         ctx.lineJoin = 'round';
         ctx.stroke();
@@ -2341,7 +2362,7 @@
         ctx.arc(px, py, 4, 0, Math.PI * 2);
         ctx.fillStyle = pal.pointFill;
         ctx.fill();
-        ctx.strokeStyle = opts.color || '#2563eb';
+        ctx.strokeStyle = opts.color || '#17664e';
         ctx.lineWidth = 2;
         ctx.stroke();
       }
@@ -2361,8 +2382,8 @@
     var isDark = themeName === 'dark';
     var isSepia = themeName === 'sepia';
     drawLineGraph('graph-words', labels, words, {
-      color: isDark ? '#60a5fa' : (isSepia ? '#8a4b1f' : '#2563eb'),
-      fill: isDark ? 'rgba(96,165,250,0.18)' : (isSepia ? 'rgba(138,75,31,0.16)' : 'rgba(37,99,235,0.12)'),
+      color: isDark ? '#88d5b1' : (isSepia ? '#8a4b1f' : '#17664e'),
+      fill: isDark ? 'rgba(136,213,177,0.18)' : (isSepia ? 'rgba(138,75,31,0.16)' : 'rgba(23,102,78,0.12)'),
       suffix: '',
       emptyText: 'No practice history yet. Complete a session to see the graph.'
     });
@@ -2556,6 +2577,21 @@
     return VIEWS.indexOf(wanted) >= 0 ? wanted : null;
   }
 
+  function openQuickAdd() {
+    showView('settings');
+    $('manual-panel').open = true;
+    $('quick-word').focus();
+  }
+
+  function practiceFromReader() {
+    showView('practice');
+    if (isPausedSession()) {
+      $('btn-practice-resume').focus();
+    } else if (!$('btn-practice-start').disabled) {
+      startQuizPractice();
+    }
+  }
+
   function commandItems() {
     var items = [];
     function add(id, group, title, subtitle, icon, keywords, run, isDefault) {
@@ -2578,21 +2614,12 @@
       }(views[i]));
     }
     var quizId = state && state.settings ? state.settings.currentQuiz : 'QZ1';
-    add('start-quiz', 'Practice', 'Start quiz: ' + displayQuizLabel(quizId), 'Current quiz with the saved practice mode', 'play', 'start practice type session ' + quizId, function () {
-      showView('practice');
-      startQuizPractice();
-    }, true);
+    add('start-quiz', 'Practice', 'Start quiz: ' + displayQuizLabel(quizId), 'Current quiz with the saved practice mode', 'play', 'start practice type session ' + quizId, practiceFromReader, true);
     add('review-missed', 'Practice', 'Review missed words', 'Practise words collected from typos', 'rotate', 'missed mistakes review retry', function () {
       showView('practice');
       startMissedPractice();
     }, true);
-    add('quick-add', 'Practice', 'Quick add a word', 'Open the entry form in Settings', 'plus', 'new word add entry vocabulary', function () {
-      showView('settings');
-      var panel = $('manual-panel');
-      if (panel) { panel.open = true; }
-      var input = $('quick-word');
-      if (input) { input.focus(); }
-    }, true);
+    add('quick-add', 'Practice', 'Quick add a word', 'Open the entry form in Settings', 'plus', 'new word add entry vocabulary', openQuickAdd, true);
     add('search', 'Vocabulary', 'Search all quizzes', 'Find a word in Vocabulary', 'search', 'find word global lookup', function () {
       showView('vocabulary');
       $('vocab-search-input').focus();
@@ -2821,35 +2848,7 @@
     $('shortcuts-close').focus();
   }
 
-  // ---------- Head assets, install & modern device enhancements ----------
-  function ensureHeadAssets() {
-    try {
-      var head = document.head;
-      if (!head) { return; }
-      if (!head.querySelector('link[rel="icon"]')) {
-        var icon = document.createElement('link');
-        icon.setAttribute('rel', 'icon');
-        icon.setAttribute('type', 'image/svg+xml');
-        icon.setAttribute('href', "data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232563eb'/%3E%3Cstop offset='1' stop-color='%234f46e5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M18 19l14 30 14-30' fill='none' stroke='%23fff' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-        head.appendChild(icon);
-      }
-      if (/^https?:$/.test(window.location.protocol)) {
-        if (!head.querySelector('link[rel="manifest"]')) {
-          var manifest = document.createElement('link');
-          manifest.setAttribute('rel', 'manifest');
-          manifest.setAttribute('href', 'manifest.webmanifest');
-          head.appendChild(manifest);
-        }
-        if (!head.querySelector('link[rel="apple-touch-icon"]')) {
-          var touch = document.createElement('link');
-          touch.setAttribute('rel', 'apple-touch-icon');
-          touch.setAttribute('href', 'icons/icon-180.png');
-          head.appendChild(touch);
-        }
-      }
-    } catch (e) { /* optional head metadata */ }
-  }
-
+  // ---------- Install, appearance and keyboard shortcuts ----------
   function bindEnhancementEvents() {
     var i;
     var scaleDown = $('btn-text-smaller');
@@ -2902,7 +2901,7 @@
     }
 
     document.addEventListener('keydown', function (e) {
-      if (e.isComposing) { return; }
+      if (e.isComposing || document.querySelector('dialog[open]')) { return; }
       var key = e.key || '';
       var mod = e.ctrlKey || e.metaKey;
       if (mod && !e.altKey && !e.shiftKey && (key === 'k' || key === 'K')) {
@@ -2965,6 +2964,9 @@
 
   // ---------- Navigation / init ----------
   function showView(view) {
+    var reading = document.querySelector('dialog[open]');
+    if (reading) { reading.close(); }
+    if (currentView !== view) { window.scrollTo({top:0, behavior:'instant'}); }
     if (paletteState.open) { closeCommandPalette(); }
     if (currentView === 'practice' && view !== 'practice' && session && !session.completed) {
       // Leaving Practice auto-saves the unfinished session instead of losing it.
@@ -3052,6 +3054,30 @@
 
     // Vocabulary
     bindSearchEvents('vocab', 'vocab-list');
+    $('toggle-theme').addEventListener('click', function () {
+      setThemePreference(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+    });
+    $('reader-add').addEventListener('click', openQuickAdd);
+    $('reader-practice').addEventListener('click', practiceFromReader);
+    ['story', 'usage', 'sources'].forEach(function (name) {
+      var dialog = $(name + '-dialog');
+      $('read-' + name).addEventListener('click', function () {
+        dialog.showModal();
+        dialog.scrollTop = 0;
+      });
+      dialog.addEventListener('click', function (event) {
+        var rect = dialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) { dialog.close(); }
+      });
+    });
+    function stepQuiz(direction) {
+      var picker = $('vocab-quiz-select');
+      picker.selectedIndex += direction;
+      picker.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+    $('quiz-prev').addEventListener('click', function () { stepQuiz(-1); });
+    $('quiz-next').addEventListener('click', function () { stepQuiz(1); });
     $('vocab-quiz-select').addEventListener('change', function () {
       state.settings.currentQuiz = $('vocab-quiz-select').value;
       saveState();
@@ -3097,11 +3123,10 @@
       if (editModal && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
         saveEditModal();
-      } else if (currentView === 'settings' && !$('modal-root').innerHTML &&
+      } else if (!$('modal-root').innerHTML && !document.querySelector('dialog[open]') && !paletteState.open &&
           e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
-        $('manual-panel').open = true;
-        $('quick-word').focus();
+        openQuickAdd();
       }
     });
     $('bulk-input').addEventListener('input', resetBulkPreview);
@@ -3231,7 +3256,6 @@
   }
 
   function initApp() {
-    ensureHeadAssets();
     loadUiPrefs();
     applyTextScale();
     state = loadInitialState();
